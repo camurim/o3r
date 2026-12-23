@@ -7,15 +7,21 @@ Jogo de corrida arcade pseudo-3D inspirado em **OutRun** e **Top Gear**, com tem
 
 ## Stack & Arquitetura
 
-- **Runtime:** HTML5 Canvas 2D + JavaScript ES6+ modular (`type="module"`)
+- **Runtime Web:** HTML5 Canvas 2D + JavaScript ES6+ modular (`type="module"`)
 - **Tooling / Bundler:** [Vite](https://vite.dev/)
+- **Executável Nativo (Linux & Windows):** Go 1.24 (`main.go` + `window.go`) usando **apenas a biblioteca padrão do Go** (`//go:embed all:dist`, `CGO_ENABLED=0`, zero dependências externas), abrindo a aplicação em janela dedicada (*app mode* Chromium/Edge/Chrome/Brave) com fallback para o navegador padrão
 - **Estilização:** CSS3 com paleta `@o3r_retro_arcade` e Google Fonts (`Russo One` + `Chakra Petch`)
 
 ### Estrutura de Pastas
 
 ```text
 o3r/
-├── index.html                  # Tela principal, HUD e canvas responsivo 16:9
+├── go.mod                      # Módulo Go (zero dependências externas)
+├── main.go                     # Servidor HTTP local com assets embutidos (//go:embed all:dist)
+├── window.go                   # Lançador de janela nativa desktop (Linux, Windows e macOS)
+├── main_test.go                # Testes unitários Go (fallback de porta e assets embutidos)
+├── Makefile                    # Alvos rápidos de desenvolvimento, build nativo e testes
+├── index.html                  # Tela principal, HUD, tela de seleção e editor de pistas
 ├── style.css                   # Identidade visual @o3r_retro_arcade + overlay CRT
 ├── package.json                # Dependências e scripts npm
 ├── vite.config.js              # Configuração Vite
@@ -55,7 +61,8 @@ o3r/
 
 ## Pré-requisitos
 
-- **Node.js** 18+ e **npm**
+- **Node.js** 18+ e **npm** (para desenvolvimento e build do bundle web)
+- **Go** 1.24+ (apenas para compilar os executáveis nativos `o3r` e `o3r.exe`; o usuário final não precisa de Node nem Go)
 
 ## Controles
 
@@ -80,3 +87,21 @@ Todos os scripts suportam `--help` e validam as dependências necessárias antes
 | **Build** | `./scripts/build.sh` | `npm run build` | Gera o bundle otimizado de produção em `dist/` |
 | **Deploy (local)** | `./scripts/deploy.sh` | `npm run deploy` | Compila e sobe o preview de produção em segundo plano (`http://127.0.0.1:4173`) |
 | **Undeploy** | `./scripts/undeploy.sh` | `npm run undeploy` | Encerra a instância publicada e limpa artefatos de `.deploy/` (aceita `--clean-dist`) |
+
+## Build Nativo (Linux e Windows)
+
+Os executáveis nativos embutem todo o bundle `dist/` em um único binário estático (`CGO_ENABLED=0`), sem dependências externas de runtime.
+
+| Alvo | Linux / macOS | Windows (PowerShell) | Makefile |
+| --- | --- | --- | --- |
+| **Bundle Web (`dist/`)** | `./scripts/build-web.sh` | `.\scripts\build-web.ps1` | `make build-web` |
+| **Executável Linux (`o3r`)** | `./scripts/build-go.sh linux` | `.\scripts\build-go.ps1 -Target linux` | `make build-linux` |
+| **Executável Windows (`o3r.exe`)** | `./scripts/build-go.sh windows` | `.\scripts\build-go.ps1 -Target windows` | `make build-windows` |
+| **Build Completo (Linux + Windows)** | `./scripts/build-all.sh all` | `.\scripts\build-all.ps1 -Target all` | `make build-all` |
+| **Testes Go** | `go test -v ./...` | `go test -v ./...` | `make test-go` |
+
+### Flags de Execução do Binário (`./o3r` ou `o3r.exe`)
+
+- `-port <numero>`: porta HTTP local inicial (padrão `8090`; busca automaticamente outra porta livre se ocupada).
+- `-server`: executa apenas o servidor HTTP local sem abrir a janela desktop.
+- `-debug`: habilita logs detalhados e abre DevTools na janela do aplicativo.
