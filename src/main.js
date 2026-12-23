@@ -5,24 +5,27 @@ import {
 } from './config/characters.js';
 import { GAME_CONFIG } from './config/constants.js';
 import { ALL_TRACK_SPRITES, FACE_STATES } from './config/sprites.js';
-import { DEFAULT_TRACK_ID, getTrackById } from './config/tracks.js';
+import { DEFAULT_TRACK_ID } from './config/tracks.js';
 import { AssetLoader } from './engine/AssetLoader.js';
 import { GameLoop } from './engine/GameLoop.js';
 import { InputManager } from './engine/InputManager.js';
 import { SoundManager } from './engine/SoundManager.js';
+import { TrackStorage } from './engine/TrackStorage.js';
 import { ParallaxBackground } from './render/ParallaxBackground.js';
 import { RoadRenderer } from './render/RoadRenderer.js';
 import { CharacterSelectController } from './ui/CharacterSelectController.js';
 import { HudController } from './ui/HudController.js';
+import { TrackEditorController } from './ui/TrackEditorController.js';
 import { Player } from './world/Player.js';
 import { TrackBuilder } from './world/TrackBuilder.js';
 import { TrafficManager } from './world/TrafficManager.js';
 
-// Estado global do jogo ('SELECT' -> 'COUNTDOWN' -> 'RACING' -> 'FINISHED'), personagem e pista selecionados
+// Estado global do jogo ('SELECT' | 'EDITOR' | 'COUNTDOWN' | 'RACING' | 'FINISHED')
 const gameState = {
   screen: 'SELECT',
   selectedCharacterId: DEFAULT_CHARACTER_ID,
   selectedTrackId: DEFAULT_TRACK_ID,
+  editorTestTrack: null,
 };
 
 const COUNTDOWN_GO_FADE_SECONDS = 0.85;
@@ -50,7 +53,7 @@ async function bootstrap() {
   const input = new InputManager();
   const sound = new SoundManager();
   const trackBuilder = new TrackBuilder();
-  const initialTrackConfig = getTrackById(gameState.selectedTrackId);
+  const initialTrackConfig = TrackStorage.getById(gameState.selectedTrackId);
   let track = trackBuilder.buildTrack(initialTrackConfig, {
     playerCharacterId: gameState.selectedCharacterId,
   });
@@ -68,6 +71,9 @@ async function bootstrap() {
     },
     onSwitchPilot: () => {
       openCharacterSelect();
+    },
+    onBackToEditor: () => {
+      openTrackEditor();
     },
   });
   hud.setCharacter(initialCharacter);
@@ -89,7 +95,7 @@ async function bootstrap() {
    * Reconstrói a pista e aplica a paleta visual (céu, sol, montanhas, cidade e neblina).
    */
   function selectTrack(trackId) {
-    const trackConfig = getTrackById(trackId);
+    const trackConfig = TrackStorage.getById(trackId);
     gameState.selectedTrackId = trackConfig.id;
     track = trackBuilder.buildTrack(trackConfig, {
       playerCharacterId: gameState.selectedCharacterId,
@@ -121,8 +127,9 @@ async function bootstrap() {
     }
   }
 
-  function resetTrackAndPlayer() {
-    const trackConfig = getTrackById(gameState.selectedTrackId);
+  function resetTrackAndPlayer(trackOverride = null) {
+    const trackConfig =
+      trackOverride || gameState.editorTestTrack || TrackStorage.getById(gameState.selectedTrackId);
     track = trackBuilder.buildTrack(trackConfig, {
       playerCharacterId: gameState.selectedCharacterId,
     });
@@ -133,8 +140,8 @@ async function bootstrap() {
     input.clearJustPressed();
   }
 
-  function startCountdown() {
-    resetTrackAndPlayer();
+  function startCountdown(trackOverride = null) {
+    resetTrackAndPlayer(trackOverride);
     countdown.elapsed = 0;
     countdown.lastStep = '3';
     countdown.goFadeTimer = 0;
@@ -148,18 +155,44 @@ async function bootstrap() {
   }
 
   async function startRaceWithCharacter(characterId, trackId = gameState.selectedTrackId) {
-    gameState.selectedTrackId = getTrackById(trackId).id;
+    gameState.editorTestTrack = null;
+    hud.setEditorTestMode(false);
+    gameState.selectedTrackId = TrackStorage.getById(trackId).id;
     await selectCharacter(characterId, { showSelectExpression: false });
     characterSelect.hide();
+    trackEditor.hide();
     startCountdown();
   }
 
-  function openCharacterSelect() {
-    gameState.screen = 'SELECT';
+  async function testTrackFromEditor(trackJson) {
+    gameState.editorTestTrack = trackJson;
+    hud.setEditorTestMode(true);
+    await selectCharacter(gameState.selectedCharacterId, { showSelectExpression: false });
+    characterSelect.hide();
+    trackEditor.hide();
+    startCountdown(trackJson);
+  }
+
+  function openTrackEditor() {
+    gameState.screen = 'EDITOR';
     countdown.elapsed = 0;
     countdown.lastStep = null;
     countdown.goFadeTimer = 0;
     hud.hideCountdown();
+    characterSelect.hide();
+    trackEditor.show();
+    sound.playClick();
+  }
+
+  function openCharacterSelect() {
+    gameState.screen = 'SELECT';
+    gameState.editorTestTrack = null;
+    hud.setEditorTestMode(false);
+    countdown.elapsed = 0;
+    countdown.lastStep = null;
+    countdown.goFadeTimer = 0;
+    hud.hideCountdown();
+    trackEditor.hide();
     resetTrackAndPlayer();
     characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId);
     sound.playClick();
@@ -174,6 +207,22 @@ async function bootstrap() {
     sound.playClick();
   }
 
+  const trackEditor = new TrackEditorController({
+    onTestTrack: (trackJson) => {
+      testTrackFromEditor(trackJson);
+    },
+    onClose: () => {
+      openCharacterSelect();
+    },
+    onTracksChanged: (savedTrackId) => {
+      characterSelect.refreshTracks();
+      if (savedTrackId) {
+        gameState.selectedTrackId = savedTrackId;
+        characterSelect.setSelectedTrack(savedTrackId, { silent: true });
+      }
+    },
+  });
+
   const characterSelect = new CharacterSelectController({
     onSelectChange: (characterId) => {
       selectCharacter(characterId, { showSelectExpression: false });
@@ -186,15 +235,20 @@ async function bootstrap() {
     onConfirm: (characterId, trackId) => {
       startRaceWithCharacter(characterId, trackId);
     },
+    onOpenEditor: () => {
+      openTrackEditor();
+    },
   });
   characterSelect.attach();
   characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId);
 
-  // Expõe helpers globais para testes rápidos e inspeção
+  // Expõe helpers globais para testes rápidos e futura integração com o Editor de Pistas
   window.O3R_STATE = gameState;
+  window.TrackStorage = TrackStorage;
   window.selectCharacter = selectCharacter;
   window.selectTrack = selectTrack;
   window.openCharacterSelect = openCharacterSelect;
+  window.openTrackEditor = openTrackEditor;
   window.setFaceState = (state, durationMs) =>
     hud.setFaceState(state, durationMs, { force: true });
 
@@ -216,7 +270,7 @@ async function bootstrap() {
   const loop = new GameLoop({
     step: GAME_CONFIG.STEP,
     update: (dt) => {
-      if (gameState.screen === 'SELECT') {
+      if (gameState.screen === 'SELECT' || gameState.screen === 'EDITOR') {
         traffic.update(dt, track, player, { demo: true });
         player.updateDemo(dt, track);
         return;
@@ -298,7 +352,7 @@ async function bootstrap() {
         sceneryBundle,
         assets.vehicles,
       );
-      if (gameState.screen !== 'SELECT') {
+      if (gameState.screen !== 'SELECT' && gameState.screen !== 'EDITOR') {
         hud.update(player, fps, track);
       }
     },

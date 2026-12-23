@@ -27,12 +27,13 @@ o3r/
 │   │   ├── constants.js        # Constantes de câmera, pista, física e parallax
 │   │   ├── sprites.js          # Grades de carros/rostos (CAR_SPRITE_GRID, FACE_SPRITE_GRID, WHEEL_OFFSETS) e cenário
 │   │   ├── theme.js            # Paleta @o3r_retro_arcade e esquema de cores base da pista
-│   │   └── tracks.js           # Registro de pistas (Rodovia do Expediente, Serra do Café) com paletas e geometria
+│   │   └── tracks.js           # Pistas oficiais em JSON declarativo e catálogo de paletas (TRACK_PALETTES)
 │   ├── engine/
 │   │   ├── AssetLoader.js      # Carregador de spritesheets em public/cars/, public/faces/ e cenário em public/assets/
 │   │   ├── GameLoop.js         # Game loop com fixed timestep (rAF + delta clamping)
 │   │   ├── InputManager.js     # Controles Setas + WASD + Q/Espaço/R com proteção contra scroll/blur
 │   │   ├── SoundManager.js     # Efeitos sonoros retrô procedurais via Web Audio API + Mute
+│   │   ├── TrackStorage.js     # Persistência local (localStorage) de pistas customizadas em JSON
 │   │   └── math.js             # Projeção pseudo-3D, easing, colisão 1D e neblina exponencial
 │   ├── render/
 │   │   ├── ParallaxBackground.js # Céu pôr do sol, sol retrô, montanhas e skyline parallax
@@ -42,7 +43,8 @@ o3r/
 │   │   ├── CharacterSelectController.js # Tela inicial de seleção de pilotos e pistas ('SELECT' -> 'COUNTDOWN' -> 'RACING' -> 'FINISHED')
 │   │   ├── HudController.js    # HUD retrô (semáforo, placar, resultado/pódio 1º-10º, velocímetro LED, balão de fala)
 │   │   ├── MinimapRenderer.js  # Minimapa 2D wireframe/neon e barra de progresso 0%->100% com os 10 pilotos
-│   │   └── PortraitController.js # Retrato animado e reativo do piloto estilo Doomguy (SELECT/NEUTRAL/ANGRY/LAUGH/WIN/LOSE)
+│   │   ├── PortraitController.js # Retrato animado e reativo do piloto estilo Doomguy (SELECT/NEUTRAL/ANGRY/LAUGH/WIN/LOSE)
+│   │   └── TrackEditorController.js # Editor Visual de Pistas (criar, carregar, salvar, exportar/importar JSON e testar)
 │   └── world/
 │       ├── Player.js           # Física arcade, colisões, marchas, checkpoints e provocações
 │       ├── TrackBuilder.js     # Gerador procedimental da pista, cenário e rivais

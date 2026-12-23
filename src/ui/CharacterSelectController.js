@@ -4,7 +4,8 @@ import {
   getAvailableCharacters,
   renderCharacterSelectFrame,
 } from '../config/characters.js';
-import { DEFAULT_TRACK_ID, TRACKS } from '../config/tracks.js';
+import { DEFAULT_TRACK_ID } from '../config/tracks.js';
+import { TrackStorage } from '../engine/TrackStorage.js';
 
 /**
  * CharacterSelectController — Gerencia a Tela de Seleção ('SELECT'),
@@ -12,16 +13,18 @@ import { DEFAULT_TRACK_ID, TRACKS } from '../config/tracks.js';
  * de pistas, com navegação por mouse e teclado (Setas/WASD + Enter/Espaço).
  */
 export class CharacterSelectController {
-  constructor({ onSelectChange, onTrackChange, onConfirm } = {}) {
+  constructor({ onSelectChange, onTrackChange, onConfirm, onOpenEditor } = {}) {
     this.cabinetFrame = document.getElementById('cabinet-frame');
     this.overlay = document.getElementById('character-select-screen');
     this.grid = document.getElementById('select-cards-grid');
     this.tracksGrid = document.getElementById('select-tracks-grid');
     this.startBtn = document.getElementById('select-start-btn');
+    this.editorBtn = document.getElementById('select-editor-btn');
 
     this.onSelectChange = onSelectChange;
     this.onTrackChange = onTrackChange;
     this.onConfirm = onConfirm;
+    this.onOpenEditor = onOpenEditor;
 
     this.availableCharacters = getAvailableCharacters();
     this.selectedId = DEFAULT_CHARACTER_ID;
@@ -39,6 +42,12 @@ export class CharacterSelectController {
         this.confirm();
       });
     }
+
+    if (this.editorBtn && this.onOpenEditor) {
+      this.editorBtn.addEventListener('click', () => {
+        this.onOpenEditor();
+      });
+    }
   }
 
   attach() {
@@ -51,6 +60,7 @@ export class CharacterSelectController {
 
   show(initialCharacterId = this.selectedId, initialTrackId = this.selectedTrackId) {
     this.isOpen = true;
+    this.refreshTracks();
     if (initialCharacterId) {
       this.setSelected(initialCharacterId, { silent: true });
     }
@@ -59,6 +69,10 @@ export class CharacterSelectController {
     }
     if (this.overlay) this.overlay.hidden = false;
     if (this.cabinetFrame) this.cabinetFrame.classList.add('is-select-screen');
+  }
+
+  refreshTracks() {
+    this._buildTrackSelector();
   }
 
   hide() {
@@ -86,7 +100,8 @@ export class CharacterSelectController {
   }
 
   setSelectedTrack(trackId, { silent = false } = {}) {
-    const exists = TRACKS.some((t) => t.id === trackId);
+    const tracks = TrackStorage.listAll();
+    const exists = tracks.some((t) => t.id === trackId);
     if (!exists) return;
 
     const changed = this.selectedTrackId !== trackId;
@@ -138,10 +153,11 @@ export class CharacterSelectController {
   }
 
   _moveTrackSelection(delta) {
-    if (TRACKS.length < 2) return;
-    const idx = TRACKS.findIndex((t) => t.id === this.selectedTrackId);
-    const nextIdx = (idx + delta + TRACKS.length) % TRACKS.length;
-    this.setSelectedTrack(TRACKS[nextIdx].id);
+    const tracks = TrackStorage.listAll();
+    if (tracks.length < 2) return;
+    const idx = tracks.findIndex((t) => t.id === this.selectedTrackId);
+    const nextIdx = (idx + delta + tracks.length) % tracks.length;
+    this.setSelectedTrack(tracks[nextIdx].id);
   }
 
   _onKeyDown(event) {
@@ -168,8 +184,10 @@ export class CharacterSelectController {
   _buildTrackSelector() {
     if (!this.tracksGrid) return;
     this.tracksGrid.innerHTML = '';
+    this._trackButtons.clear();
 
-    for (const track of TRACKS) {
+    const tracks = TrackStorage.listAll();
+    for (const track of tracks) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `track-option${track.id === this.selectedTrackId ? ' is-selected' : ''}`;
@@ -189,7 +207,7 @@ export class CharacterSelectController {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'track-name';
-      nameEl.textContent = track.name;
+      nameEl.textContent = track.isCustom ? `★ ${track.name}` : track.name;
 
       const tagEl = document.createElement('span');
       tagEl.className = 'track-tag';

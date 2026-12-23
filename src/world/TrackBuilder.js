@@ -2,7 +2,8 @@ import { DEFAULT_CHARACTER_ID, getAvailableCharacters } from '../config/characte
 import { GAME_CONFIG, MAX_SPEED, PLAYER_Z } from '../config/constants.js';
 import { SCENERY_SPRITES, SPRITE_GROUPS } from '../config/sprites.js';
 import { ROAD_COLORS } from '../config/theme.js';
-import { DEFAULT_TRACK_ID, getTrackById } from '../config/tracks.js';
+import { DEFAULT_TRACK_ID, getTrackPalette } from '../config/tracks.js';
+import { TrackStorage } from '../engine/TrackStorage.js';
 import { easeIn, easeInOut, randomChoice, randomInt } from '../engine/math.js';
 
 export const ROAD_PRESETS = Object.freeze({
@@ -10,6 +11,71 @@ export const ROAD_PRESETS = Object.freeze({
   HILL: { NONE: 0, LOW: 20, MEDIUM: 40, HIGH: 60 },
   CURVE: { NONE: 0, EASY: 2, MEDIUM: 4, HARD: 6 },
 });
+
+function resolvePreset(value, table, fallback) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const key = value.toUpperCase();
+    if (key in table) return table[key];
+  }
+  return fallback;
+}
+
+/**
+ * Interpretador declarativo de pistas em JSON.
+ * Converte o array `trackJson.segments` em chamadas sequenciais ao TrackBuilder
+ * utilizando as constantes ROAD_PRESETS (LENGTH, CURVE, HILL).
+ *
+ * @param {object} trackJson
+ * @param {TrackBuilder} builder
+ */
+export function buildTrackFromJSON(trackJson, builder) {
+  const { LENGTH, CURVE, HILL } = ROAD_PRESETS;
+  const pieces = Array.isArray(trackJson?.segments) ? trackJson.segments : [];
+
+  for (let i = 0; i < pieces.length; i++) {
+    const item = pieces[i];
+    if (!item || typeof item !== 'object') continue;
+
+    switch (item.type) {
+      case 'straight': {
+        const len = resolvePreset(item.length, LENGTH, LENGTH.MEDIUM);
+        builder.addStraight(len);
+        break;
+      }
+      case 'curve': {
+        const len = resolvePreset(item.length, LENGTH, LENGTH.MEDIUM);
+        const curveMag = resolvePreset(item.curve, CURVE, CURVE.MEDIUM);
+        const dir = item.direction === -1 ? -1 : 1;
+        const hillMag = resolvePreset(item.hill, HILL, HILL.NONE);
+        const hillDir = item.hillDirection === -1 ? -1 : 1;
+        builder.addCurve(len, curveMag * dir, hillMag * hillDir);
+        break;
+      }
+      case 'hill': {
+        const len = resolvePreset(item.length, LENGTH, LENGTH.MEDIUM);
+        const hillMag = resolvePreset(item.hill, HILL, HILL.MEDIUM);
+        const dir = item.direction === -1 ? -1 : 1;
+        builder.addHill(len, hillMag * dir);
+        break;
+      }
+      case 'rollingHills': {
+        const len = resolvePreset(item.length, LENGTH, LENGTH.SHORT);
+        const hillMag = resolvePreset(item.hill, HILL, HILL.LOW);
+        builder.addLowRollingHills(len, hillMag);
+        break;
+      }
+      case 'downhillToEnd': {
+        const len = resolvePreset(item.length, LENGTH, 160);
+        builder.addDownhillToEnd(len);
+        break;
+      }
+      default:
+        console.warn(`[buildTrackFromJSON] Tipo de segmento desconhecido ignorado: "${item.type}".`);
+        break;
+    }
+  }
+}
 
 /**
  * Procedural pseudo-3D track generator.
@@ -122,7 +188,8 @@ export class TrackBuilder {
   }
 
   /**
-   * Constrói uma pista a partir do registro em src/config/tracks.js (id ou objeto de pista).
+   * Constrói uma pista a partir de um objeto JSON declarativo ou de um id
+   * registrado em TrackStorage (oficiais + customizadas).
    *
    * @param {string | object} [trackOrId=DEFAULT_TRACK_ID]
    * @param {object} [options]
@@ -130,13 +197,16 @@ export class TrackBuilder {
    */
   buildTrack(trackOrId = DEFAULT_TRACK_ID, { playerCharacterId = DEFAULT_CHARACTER_ID } = {}) {
     const trackConfig =
-      trackOrId && typeof trackOrId === 'object' ? trackOrId : getTrackById(trackOrId);
-    const roadPalette = trackConfig.palette?.road || ROAD_COLORS;
+      trackOrId && typeof trackOrId === 'object' ? trackOrId : TrackStorage.getById(trackOrId);
+    const resolvedPalette = trackConfig.palette || getTrackPalette(trackConfig.paletteId);
+    const roadPalette = resolvedPalette?.road || ROAD_COLORS;
 
     this.roadColors = roadPalette;
     this.segments = [];
 
-    if (typeof trackConfig.segmentsBuilder === 'function') {
+    if (Array.isArray(trackConfig.segments)) {
+      buildTrackFromJSON(trackConfig, this);
+    } else if (typeof trackConfig.segmentsBuilder === 'function') {
       trackConfig.segmentsBuilder(this, ROAD_PRESETS);
     }
 
@@ -180,7 +250,9 @@ export class TrackBuilder {
       difficulty: trackConfig.difficulty,
       laps,
       initialTime: trackConfig.initialTime || 45,
-      palette: trackConfig.palette,
+      paletteId: trackConfig.paletteId || resolvedPalette.id,
+      palette: resolvedPalette,
+      isCustom: Boolean(trackConfig.isCustom),
       segments: this.segments,
       segmentLength: this.segmentLength,
       trackLength,

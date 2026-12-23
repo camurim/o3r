@@ -103,6 +103,10 @@ export class InputManager {
   }
 
   _onKeyDown(event) {
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return;
+    }
     if (PREVENT_DEFAULT_CODES.has(event.code)) {
       event.preventDefault();
     }

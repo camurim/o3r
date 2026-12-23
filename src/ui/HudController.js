@@ -9,7 +9,7 @@ import { PortraitController } from './PortraitController.js';
 const LED_COUNT = 16;
 
 export class HudController {
-  constructor({ onToggleMute, onRestart, onSwitchPilot } = {}) {
+  constructor({ onToggleMute, onRestart, onSwitchPilot, onBackToEditor } = {}) {
     this.el = {
       speed: document.getElementById('hud-speed'),
       gear: document.getElementById('hud-gear'),
@@ -27,6 +27,7 @@ export class HudController {
       muteBtn: document.getElementById('hud-mute-btn'),
       muteIcon: document.getElementById('hud-mute-icon'),
       muteLabel: document.getElementById('hud-mute-label'),
+      backEditorBtn: document.getElementById('hud-back-editor-btn'),
       changePilotBtn: document.getElementById('hud-change-pilot-btn'),
       timeOver: document.getElementById('hud-timeover'),
       endCard: document.getElementById('hud-end-card'),
@@ -36,6 +37,7 @@ export class HudController {
       finalScore: document.getElementById('hud-final-score'),
       standingsList: document.getElementById('hud-standings-list'),
       restartBtn: document.getElementById('hud-restart-btn'),
+      endEditorBtn: document.getElementById('hud-end-editor-btn'),
       switchPilotBtn: document.getElementById('hud-switch-pilot-btn'),
       fps: document.getElementById('hud-fps'),
       status: document.getElementById('hud-status'),
@@ -78,6 +80,24 @@ export class HudController {
       bindSwitch(this.el.switchPilotBtn);
       bindSwitch(this.el.changePilotBtn);
     }
+
+    if (onBackToEditor) {
+      const bindEditor = (btn) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+          onBackToEditor();
+          btn.blur();
+        });
+      };
+      bindEditor(this.el.backEditorBtn);
+      bindEditor(this.el.endEditorBtn);
+    }
+  }
+
+  setEditorTestMode(enabled) {
+    const show = Boolean(enabled);
+    if (this.el.backEditorBtn) this.el.backEditorBtn.hidden = !show;
+    if (this.el.endEditorBtn) this.el.endEditorBtn.hidden = !show;
   }
 
   setCharacter(character) {

@@ -4,6 +4,8 @@ import { PALETTE, ROAD_COLORS } from './theme.js';
  * Paleta clássica @o3r_retro_arcade (Pôr do Sol — Rodovia do Expediente).
  */
 const SUNSET_TRACK_PALETTE = Object.freeze({
+  id: 'sunset',
+  label: 'Pôr do Sol Retro',
   sky: Object.freeze({
     top: PALETTE.DEEP_NIGHT,
     upper: PALETTE.TWILIGHT_PURPLE,
@@ -42,6 +44,8 @@ const SUNSET_TRACK_PALETTE = Object.freeze({
  * Paleta fria de neblina serrana / neon ciano-ouro (Serra do Café).
  */
 const SERRA_TRACK_PALETTE = Object.freeze({
+  id: 'serra',
+  label: 'Neblina da Serra',
   sky: Object.freeze({
     top: '#071022',
     upper: '#0F2544',
@@ -109,15 +113,36 @@ const SERRA_TRACK_PALETTE = Object.freeze({
 });
 
 /**
- * Registro centralizado de pistas do O3R — OutOfOffice Racers.
- *
- * Cada pista define:
- *  - id, name, difficulty, description, laps, initialTime, rivalCount
- *  - previewColors: gradiente resumido para exibição no seletor
- *  - palette: cores do céu, sol, montanhas, cidade, neblina e pista
- *  - segmentsBuilder(builder, presets): gera a geometria pseudo-3D da pista
+ * Catálogo de paletas visuais referenciadas por `paletteId` nos JSONs de pista.
  */
-export const TRACKS = Object.freeze([
+export const TRACK_PALETTES = Object.freeze({
+  sunset: SUNSET_TRACK_PALETTE,
+  serra: SERRA_TRACK_PALETTE,
+});
+
+export const DEFAULT_PALETTE_ID = 'sunset';
+
+/**
+ * Resolve o objeto de paleta visual completo a partir de um `paletteId`.
+ *
+ * @param {string} [paletteId=DEFAULT_PALETTE_ID]
+ */
+export function getTrackPalette(paletteId = DEFAULT_PALETTE_ID) {
+  return TRACK_PALETTES[paletteId] || TRACK_PALETTES[DEFAULT_PALETTE_ID];
+}
+
+/**
+ * Pistas oficiais do O3R em formato puramente declarativo (serializável em JSON),
+ * prontas para o futuro Editor Visual de Pistas.
+ *
+ * Tipos de peça suportados em `segments`:
+ *  - { type: 'straight', length: 'SHORT' | 'MEDIUM' | 'LONG' | number }
+ *  - { type: 'curve', length, curve: 'EASY' | 'MEDIUM' | 'HARD' | number, hill: 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH' | number, direction: 1 | -1, hillDirection?: 1 | -1 }
+ *  - { type: 'hill', length, hill: 'LOW' | 'MEDIUM' | 'HIGH' | number, direction: 1 | -1 }
+ *  - { type: 'rollingHills', length, hill: 'LOW' | 'MEDIUM' | 'HIGH' | number }
+ *  - { type: 'downhillToEnd', length: number }
+ */
+export const OFFICIAL_TRACKS = Object.freeze([
   Object.freeze({
     id: 'rodovia_expediente',
     name: 'Rodovia do Expediente',
@@ -126,29 +151,30 @@ export const TRACKS = Object.freeze([
     laps: 2,
     initialTime: 45,
     rivalCount: 28,
+    paletteId: 'sunset',
+    isCustom: false,
     previewColors: Object.freeze([PALETTE.TWILIGHT_PURPLE, PALETTE.RETRO_MAGENTA, PALETTE.SUNSET_GOLD]),
-    palette: SUNSET_TRACK_PALETTE,
-    segmentsBuilder(builder, { LENGTH, CURVE, HILL }) {
+    segments: Object.freeze([
       // 1. Reta longa de largada & curva suave de aquecimento
-      builder.addStraight(LENGTH.MEDIUM);
-      builder.addCurve(LENGTH.MEDIUM, CURVE.EASY, HILL.NONE);
-      builder.addLowRollingHills(LENGTH.SHORT, HILL.LOW);
+      Object.freeze({ type: 'straight', length: 'MEDIUM' }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'EASY', hill: 'NONE', direction: 1 }),
+      Object.freeze({ type: 'rollingHills', length: 'SHORT', hill: 'LOW' }),
 
       // 2. Sequência fluida de retas e curvas moderadas
-      builder.addStraight(LENGTH.MEDIUM);
-      builder.addCurve(LENGTH.LONG, -CURVE.EASY, HILL.LOW);
-      builder.addCurve(LENGTH.MEDIUM, CURVE.MEDIUM, -HILL.LOW);
+      Object.freeze({ type: 'straight', length: 'MEDIUM' }),
+      Object.freeze({ type: 'curve', length: 'LONG', curve: 'EASY', hill: 'LOW', direction: -1 }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'MEDIUM', hill: 'LOW', direction: 1, hillDirection: -1 }),
 
       // 3. Colina panorâmica do pôr do sol & reta de alta velocidade
-      builder.addHill(LENGTH.MEDIUM, HILL.MEDIUM);
-      builder.addStraight(LENGTH.LONG);
+      Object.freeze({ type: 'hill', length: 'MEDIUM', hill: 'MEDIUM', direction: 1 }),
+      Object.freeze({ type: 'straight', length: 'LONG' }),
 
       // 4. S suave & fechamento em descida até a linha de chegada
-      builder.addCurve(LENGTH.MEDIUM, -CURVE.MEDIUM, HILL.LOW);
-      builder.addCurve(LENGTH.MEDIUM, CURVE.EASY, -HILL.LOW);
-      builder.addStraight(LENGTH.MEDIUM);
-      builder.addDownhillToEnd(140);
-    },
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'MEDIUM', hill: 'LOW', direction: -1 }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'EASY', hill: 'LOW', direction: 1, hillDirection: -1 }),
+      Object.freeze({ type: 'straight', length: 'MEDIUM' }),
+      Object.freeze({ type: 'downhillToEnd', length: 140 }),
+    ]),
   }),
   Object.freeze({
     id: 'serra_do_cafe',
@@ -158,42 +184,47 @@ export const TRACKS = Object.freeze([
     laps: 2,
     initialTime: 48,
     rivalCount: 30,
+    paletteId: 'serra',
+    isCustom: false,
     previewColors: Object.freeze(['#0F2544', '#00D4FF', '#FF9E2C']),
-    palette: SERRA_TRACK_PALETTE,
-    segmentsBuilder(builder, { LENGTH, CURVE, HILL }) {
+    segments: Object.freeze([
       // 1. Largada curta já entrando na subida da serra
-      builder.addStraight(LENGTH.SHORT);
-      builder.addCurve(LENGTH.MEDIUM, CURVE.MEDIUM, HILL.MEDIUM);
+      Object.freeze({ type: 'straight', length: 'SHORT' }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'MEDIUM', hill: 'MEDIUM', direction: 1 }),
 
       // 2. Sequência técnica de curvas em S fechadas com ganho de elevação
-      builder.addRoad(LENGTH.SHORT, LENGTH.MEDIUM, LENGTH.SHORT, -CURVE.HARD, HILL.HIGH);
-      builder.addRoad(LENGTH.SHORT, LENGTH.MEDIUM, LENGTH.SHORT, CURVE.HARD, -HILL.MEDIUM);
-      builder.addRoad(LENGTH.SHORT, LENGTH.SHORT, LENGTH.SHORT, -CURVE.HARD, HILL.MEDIUM);
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'HARD', hill: 'HIGH', direction: -1 }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'HARD', hill: 'MEDIUM', direction: 1, hillDirection: -1 }),
+      Object.freeze({ type: 'curve', length: 'SHORT', curve: 'HARD', hill: 'MEDIUM', direction: -1 }),
 
-      // 3. Trecho de lombadas e subida íngreme da serra
-      builder.addBumps();
-      builder.addHill(LENGTH.MEDIUM, HILL.HIGH);
+      // 3. Trecho ondulado e subida íngreme da serra
+      Object.freeze({ type: 'rollingHills', length: 'SHORT', hill: 'MEDIUM' }),
+      Object.freeze({ type: 'hill', length: 'MEDIUM', hill: 'HIGH', direction: 1 }),
 
       // 4. Chicane rápida de alta montanha + S duplo
-      builder.addCurve(LENGTH.SHORT, CURVE.HARD, -HILL.LOW);
-      builder.addCurve(LENGTH.SHORT, -CURVE.HARD, HILL.LOW);
-      builder.addSCurves();
+      Object.freeze({ type: 'curve', length: 'SHORT', curve: 'HARD', hill: 'LOW', direction: 1, hillDirection: -1 }),
+      Object.freeze({ type: 'curve', length: 'SHORT', curve: 'HARD', hill: 'LOW', direction: -1 }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'MEDIUM', hill: 'MEDIUM', direction: 1 }),
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'MEDIUM', hill: 'MEDIUM', direction: -1, hillDirection: -1 }),
 
       // 5. Descida sinuosa acelerada de volta ao vale
-      builder.addCurve(LENGTH.MEDIUM, -CURVE.MEDIUM, -HILL.HIGH);
-      builder.addStraight(LENGTH.SHORT);
-      builder.addDownhillToEnd(160);
-    },
+      Object.freeze({ type: 'curve', length: 'MEDIUM', curve: 'MEDIUM', hill: 'HIGH', direction: -1, hillDirection: -1 }),
+      Object.freeze({ type: 'straight', length: 'SHORT' }),
+      Object.freeze({ type: 'downhillToEnd', length: 160 }),
+    ]),
   }),
 ]);
 
+// Alias mantido para compatibilidade com importações existentes
+export const TRACKS = OFFICIAL_TRACKS;
 export const DEFAULT_TRACK_ID = 'rodovia_expediente';
 
 /**
- * Retorna a definição de pista pelo id (com fallback para a pista padrão).
+ * Retorna uma pista oficial pelo id (com fallback para a pista padrão).
+ * Para incluir pistas customizadas do usuário, utilize TrackStorage.getById().
  *
  * @param {string} trackId
  */
 export function getTrackById(trackId = DEFAULT_TRACK_ID) {
-  return TRACKS.find((track) => track.id === trackId) || TRACKS[0];
+  return OFFICIAL_TRACKS.find((track) => track.id === trackId) || OFFICIAL_TRACKS[0];
 }

@@ -81,6 +81,15 @@
               <div class="hud-top-right-col">
                 <div class="hud-top-right">
                   <button
+                    id="hud-back-editor-btn"
+                    class="mute-btn mute-btn--editor"
+                    type="button"
+                    hidden
+                    title="Voltar ao Editor de Pistas"
+                  >
+                    <span class="mute-label">EDITOR</span>
+                  </button>
+                  <button
                     id="hud-change-pilot-btn"
                     class="mute-btn mute-btn--pilot"
                     type="button"
@@ -189,6 +198,9 @@
                   <button id="hud-restart-btn" class="restart-btn" type="button">
                     CORRER NOVAMENTE (R)
                   </button>
+                  <button id="hud-end-editor-btn" class="switch-pilot-btn switch-pilot-btn--editor" type="button" hidden>
+                    VOLTAR AO EDITOR
+                  </button>
                   <button id="hud-switch-pilot-btn" class="switch-pilot-btn" type="button">
                     TROCAR PILOTO / PISTA
                   </button>
@@ -217,9 +229,14 @@
               </div>
 
               <div class="select-footer">
-                <button id="select-start-btn" class="select-start-btn" type="button">
-                  INICIAR CORRIDA
-                </button>
+                <div class="select-footer-actions">
+                  <button id="select-start-btn" class="select-start-btn" type="button">
+                    INICIAR CORRIDA
+                  </button>
+                  <button id="select-editor-btn" class="select-editor-btn" type="button">
+                    EDITOR DE PISTAS
+                  </button>
+                </div>
                 <p class="select-hint">
                   <kbd>←</kbd><kbd>→</kbd> piloto
                   <span class="select-hint-sep">•</span>
@@ -227,6 +244,108 @@
                   <span class="select-hint-sep">•</span>
                   <kbd>ENTER</kbd> ou <kbd>ESPAÇO</kbd> correr
                 </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Visual Track Editor Overlay ('EDITOR' State) -->
+          <section
+            id="track-editor-screen"
+            class="editor-overlay"
+            hidden
+            aria-label="Editor Visual de Pistas"
+          >
+            <div class="editor-shell">
+              <header class="editor-topbar">
+                <div class="editor-title-group">
+                  <span class="editor-kicker">O3R // TRACK STUDIO</span>
+                  <h2 class="editor-title">EDITOR DE PISTAS</h2>
+                </div>
+
+                <div class="editor-actions">
+                  <button id="ed-new-btn" class="ed-btn" type="button">NOVA PISTA</button>
+
+                  <div class="ed-load-group">
+                    <select id="ed-load-select" class="ed-select" aria-label="Carregar pista existente"></select>
+                    <button id="ed-load-btn" class="ed-btn" type="button">CARREGAR</button>
+                    <button id="ed-delete-btn" class="ed-btn ed-btn--danger" type="button" title="Excluir pista customizada selecionada" hidden>
+                      EXCLUIR
+                    </button>
+                  </div>
+
+                  <button id="ed-save-btn" class="ed-btn ed-btn--cyan" type="button">SALVAR</button>
+                  <button id="ed-export-btn" class="ed-btn" type="button">EXPORTAR JSON</button>
+                  <button id="ed-import-btn" class="ed-btn" type="button">IMPORTAR JSON</button>
+                  <input id="ed-import-input" type="file" accept=".json,application/json" hidden />
+
+                  <button id="ed-test-btn" class="ed-btn ed-btn--gold" type="button">TESTAR PISTA</button>
+                  <button id="ed-close-btn" class="ed-btn ed-btn--ghost" type="button">VOLTAR</button>
+                </div>
+              </header>
+
+              <div id="ed-toast" class="editor-toast" aria-live="polite"></div>
+
+              <div class="editor-body">
+                <!-- Left Column: Track Metadata + Live 2D Preview -->
+                <aside class="editor-sidebar">
+                  <div class="ed-field">
+                    <label for="ed-track-name">NOME DA PISTA</label>
+                    <input id="ed-track-name" class="ed-input" type="text" maxlength="40" value="Minha Pista" />
+                  </div>
+
+                  <div class="ed-field-row">
+                    <div class="ed-field">
+                      <label for="ed-track-palette">PALETA</label>
+                      <select id="ed-track-palette" class="ed-select">
+                        <option value="sunset">Pôr do Sol (Sunset)</option>
+                        <option value="serra">Neblina da Serra</option>
+                      </select>
+                    </div>
+                    <div class="ed-field">
+                      <label for="ed-track-difficulty">DIFICULDADE</label>
+                      <select id="ed-track-difficulty" class="ed-select">
+                        <option value="FÁCIL">FÁCIL</option>
+                        <option value="MÉDIA">MÉDIA</option>
+                        <option value="TÉCNICA">TÉCNICA</option>
+                        <option value="CUSTOM">CUSTOM</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="ed-field-row">
+                    <div class="ed-field">
+                      <label for="ed-track-laps">VOLTAS</label>
+                      <input id="ed-track-laps" class="ed-input" type="number" min="1" max="5" value="2" />
+                    </div>
+                    <div class="ed-field">
+                      <label for="ed-track-time">TEMPO (S)</label>
+                      <input id="ed-track-time" class="ed-input" type="number" min="15" max="180" value="45" />
+                    </div>
+                  </div>
+
+                  <div class="ed-preview-box">
+                    <div class="ed-preview-head">
+                      <span>PREVIEW 2D</span>
+                      <span id="ed-preview-stats" class="ed-preview-stats">0 segs</span>
+                    </div>
+                    <canvas id="ed-preview-canvas" class="ed-preview-canvas" width="260" height="170"></canvas>
+                  </div>
+                </aside>
+
+                <!-- Right Column: Piece Palette + Segment Timeline -->
+                <div class="editor-workspace">
+                  <div class="ed-pieces-bar">
+                    <span class="ed-pieces-label">ADICIONAR PEÇA:</span>
+                    <button class="ed-chip" type="button" data-add-piece="straight">+ Reta</button>
+                    <button class="ed-chip" type="button" data-add-piece="curveLeft">+ Curva Esq</button>
+                    <button class="ed-chip" type="button" data-add-piece="curveRight">+ Curva Dir</button>
+                    <button class="ed-chip" type="button" data-add-piece="hill">+ Colina</button>
+                    <button class="ed-chip" type="button" data-add-piece="rollingHills">+ Ondulações</button>
+                    <button class="ed-chip" type="button" data-add-piece="downhillToEnd">+ Descida Final</button>
+                  </div>
+
+                  <div id="ed-timeline" class="ed-timeline" aria-label="Linha do tempo de segmentos da pista"></div>
+                </div>
               </div>
             </div>
           </section>

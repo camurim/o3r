@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from '../config/constants.js';
 import { PALETTE } from '../config/theme.js';
-import { DEFAULT_TRACK_ID, getTrackById } from '../config/tracks.js';
+import { DEFAULT_PALETTE_ID, getTrackPalette } from '../config/tracks.js';
 
 /**
  * Procedural multi-layer retro parallax renderer.
@@ -8,7 +8,7 @@ import { DEFAULT_TRACK_ID, getTrackById } from '../config/tracks.js';
  * canvases for crisp 60fps scrolling with curves, hill elevation, and per-track palettes.
  */
 export class ParallaxBackground {
-  constructor(width, height, palette = getTrackById(DEFAULT_TRACK_ID).palette) {
+  constructor(width, height, palette = getTrackPalette(DEFAULT_PALETTE_ID)) {
     this.width = width;
     this.height = height;
     this.horizonY = Math.round(height * 0.52);
@@ -21,7 +21,7 @@ export class ParallaxBackground {
    * Atualiza a paleta de cores do céu, sol, montanhas e skyline para a pista ativa.
    */
   setPalette(palette) {
-    this.palette = palette || getTrackById(DEFAULT_TRACK_ID).palette;
+    this.palette = palette || getTrackPalette(DEFAULT_PALETTE_ID);
     this.mountainCanvas = this._createMountainLayer(this.width, Math.round(this.height * 0.36));
     this.cityCanvas = this._createCityLayer(this.width, Math.round(this.height * 0.28));
   }
