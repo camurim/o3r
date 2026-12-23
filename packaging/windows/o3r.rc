@@ -1,0 +1,24 @@
+1 ICON "../icons/o3r.ico"
+
+1 VERSIONINFO
+FILEVERSION     0,1,0,0
+PRODUCTVERSION  0,1,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041604B0"
+    BEGIN
+      VALUE "CompanyName",      "Carlos Amorim"
+      VALUE "FileDescription",  "O3R - OutOfOffice Racers"
+      VALUE "FileVersion",      "0.1.0.0"
+      VALUE "InternalName",     "o3r"
+      VALUE "OriginalFilename", "o3r.exe"
+      VALUE "ProductName",      "O3R - OutOfOffice Racers"
+      VALUE "ProductVersion",   "0.1.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0416, 1200
+  END
+END

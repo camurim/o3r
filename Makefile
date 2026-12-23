@@ -1,4 +1,4 @@
-.PHONY: install dev build-web build-linux build-windows build-go build build-all test-go run clean
+.PHONY: install dev build-web build-linux build-windows build-go build build-all test-go install-linux run clean
 
 GO_BIN := $(shell command -v go || echo /usr/local/go/bin/go)
 
@@ -28,8 +28,11 @@ build-all:
 test-go: build-web
 	$(GO_BIN) test -v ./...
 
+install-linux: build-linux
+	./scripts/install-linux.sh
+
 run: build-linux
 	./o3r
 
 clean:
-	rm -rf dist dist-release o3r o3r.exe o3r-linux-* o3r-windows-*
+	rm -rf dist dist-release o3r o3r.exe o3r-linux-* o3r-windows-* rsrc_windows_amd64.syso

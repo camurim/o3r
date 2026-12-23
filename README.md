@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./o3r_header.jpeg" alt="O3R — OutOfOffice Racers" width="100%" />
+</p>
+
 # O3R — OutOfOffice Racers
 
 Jogo de corrida arcade pseudo-3D inspirado em **OutRun** e **Top Gear**, com temática cômica estilo *Wacky Races* e identidade visual retrô pôr do sol (`@o3r_retro_arcade`).
@@ -99,6 +103,13 @@ Os executáveis nativos embutem todo o bundle `dist/` em um único binário est�
 | **Executável Windows (`o3r.exe`)** | `./scripts/build-go.sh windows` | `.\scripts\build-go.ps1 -Target windows` | `make build-windows` |
 | **Build Completo (Linux + Windows)** | `./scripts/build-all.sh all` | `.\scripts\build-all.ps1 -Target all` | `make build-all` |
 | **Testes Go** | `go test -v ./...` | `go test -v ./...` | `make test-go` |
+| **Instalar no Linux (atalho + ícones)** | `./scripts/install-linux.sh` | — | `make install-linux` |
+
+### Ícones por Plataforma
+
+- **Web / PWA:** `public/favicon.ico`, `public/icons/icon-{16,32,180,192,512}.png` e `public/manifest.webmanifest`.
+- **Windows (`o3r.exe`):** ícone multi-resolução `packaging/icons/o3r.ico` embutido automaticamente no executável via `packaging/windows/o3r.rc` (`rsrc_windows_amd64.syso`).
+- **Linux Desktop:** ícones `packaging/icons/o3r-{48,128,256,512}.png` e `packaging/linux/o3r.desktop` (`StartupWMClass=o3r`), instalados via `make install-linux`.
 
 ### Flags de Execução do Binário (`./o3r` ou `o3r.exe`)
 

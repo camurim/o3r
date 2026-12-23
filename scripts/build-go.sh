@@ -33,6 +33,12 @@ build_linux() {
 
 build_windows() {
   local out="${OUTPUT_WINDOWS:-o3r.exe}"
+  local windres_bin
+  windres_bin="$(command -v x86_64-w64-mingw32-windres || command -v windres || true)"
+  if [ -n "${windres_bin}" ] && [ -f "packaging/windows/o3r.rc" ]; then
+    echo "[build-go] Gerando recurso Windows com ícone (rsrc_windows_amd64.syso)..."
+    (cd packaging/windows && "${windres_bin}" -O coff -i o3r.rc -o "${ROOT_DIR}/rsrc_windows_amd64.syso")
+  fi
   echo "[build-go] Compilando executável nativo Windows (${out}) com dist/ embutido..."
   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "${GO_BIN}" build -trimpath -ldflags="-s -w -H=windowsgui" -o "${out}" .
   echo "[build-go] Binário Windows gerado: ${ROOT_DIR}/${out}"

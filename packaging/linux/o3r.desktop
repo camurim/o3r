@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=O3R — OutOfOffice Racers
+GenericName=Arcade Racing Game
+Comment=Jogo de corrida arcade pseudo-3D retrô inspirado em OutRun e Top Gear
+Exec=o3r
+Icon=o3r
+Terminal=false
+Categories=Game;ArcadeGame;SportsGame;
+StartupWMClass=o3r

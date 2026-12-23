@@ -1,0 +1,23 @@
+{
+  "name": "O3R — OutOfOffice Racers",
+  "short_name": "O3R",
+  "description": "Jogo de corrida arcade pseudo-3D retrô inspirado em OutRun, Top Gear e Wacky Races.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#140B29",
+  "theme_color": "#2B1B4E",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
