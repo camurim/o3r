@@ -59,6 +59,94 @@ export function getCarSpriteCell(turnState = 'straight', lookingBack = false) {
   return lookingBack ? entry.lookingBack : entry.forward;
 }
 
+/**
+ * Coordenadas relativas (0..1 em porcentagem de destW e destH) das bandas de
+ * rodagem dos pneus traseiros visíveis em cada estado (straight, left, right),
+ * agrupadas por characterId para facilitar ajuste fino por personagem.
+ *
+ * Cada item define o retângulo de recorte (clip) da borracha do pneu:
+ *   x: posição horizontal inicial (0 = borda esquerda do frame)
+ *   y: posição vertical inicial   (0 = topo do frame)
+ *   w: largura da banda de rodagem
+ *   h: altura da banda de rodagem
+ */
+export const WHEEL_OFFSETS = Object.freeze({
+  dick_bigodista: Object.freeze({
+    straight: Object.freeze([
+      Object.freeze({ x: 0.122, y: 0.792, w: 0.100, h: 0.098 }), // Pneu traseiro esquerdo
+      Object.freeze({ x: 0.778, y: 0.792, w: 0.100, h: 0.098 }), // Pneu traseiro direito
+    ]),
+    left: Object.freeze([
+      Object.freeze({ x: 0.210, y: 0.795, w: 0.080, h: 0.098 }), // Pneu traseiro esquerdo (banda de rodagem)
+      Object.freeze({ x: 0.805, y: 0.790, w: 0.108, h: 0.084 }), // Pneu traseiro direito
+    ]),
+    right: Object.freeze([
+      Object.freeze({ x: 0.086, y: 0.790, w: 0.108, h: 0.084 }), // Pneu traseiro esquerdo
+      Object.freeze({ x: 0.710, y: 0.795, w: 0.080, h: 0.098 }), // Pneu traseiro direito (banda de rodagem)
+    ]),
+  }),
+});
+
+/**
+ * Retorna a lista de retângulos relativos dos pneus traseiros para o personagem e estado.
+ *
+ * @param {string} characterId
+ * @param {'straight' | 'left' | 'right'} turnState
+ */
+export function getWheelOffsets(characterId, turnState = 'straight') {
+  const byCharacter = WHEEL_OFFSETS[characterId] || WHEEL_OFFSETS.dick_bigodista;
+  return byCharacter[turnState] || byCharacter.straight;
+}
+
+/**
+ * Estados de expressão facial do piloto na HUD (estilo Doomguy).
+ */
+export const FACE_STATES = Object.freeze({
+  SELECT: 'SELECT',
+  NEUTRAL: 'NEUTRAL',
+  ANGRY: 'ANGRY',
+  LAUGH: 'LAUGH',
+  WIN: 'WIN',
+  LOSE: 'LOSE',
+});
+
+/**
+ * Dimensões padrão da grade da spritesheet de rostos em public/faces/<characterId>.png.
+ * 3 colunas x 2 linhas (com suporte automático a 3x3 quando a imagem for quadrada).
+ */
+export const FACE_SPRITE_SHEET = Object.freeze({
+  COLS: 3,
+  ROWS: 2,
+});
+
+/**
+ * Mapeamento [row, col] das expressões na spritesheet de rostos:
+ *   [0, 0] SELECT  — Rosto sorridente e sarcástico
+ *   [0, 1] NEUTRAL — Rosto sorridente e obstinado
+ *   [0, 2] ANGRY   — Rosto raivoso (ultrapassado)
+ *   [1, 0] LAUGH   — Rosto risonho (ultrapassa rival)
+ *   [1, 1] WIN     — Rosto muito animado (vitória)
+ *   [1, 2] LOSE    — Rosto triste (derrota)
+ */
+export const FACE_SPRITE_GRID = Object.freeze({
+  [FACE_STATES.SELECT]: Object.freeze([0, 0]),
+  [FACE_STATES.NEUTRAL]: Object.freeze([0, 1]),
+  [FACE_STATES.ANGRY]: Object.freeze([0, 2]),
+  [FACE_STATES.LAUGH]: Object.freeze([1, 0]),
+  [FACE_STATES.WIN]: Object.freeze([1, 1]),
+  [FACE_STATES.LOSE]: Object.freeze([1, 2]),
+});
+
+/**
+ * Retorna a célula [row, col] correspondente ao estado de expressão informado.
+ *
+ * @param {keyof typeof FACE_STATES} state
+ * @returns {readonly [number, number]}
+ */
+export function getFaceSpriteCell(state = FACE_STATES.NEUTRAL) {
+  return FACE_SPRITE_GRID[state] || FACE_SPRITE_GRID[FACE_STATES.NEUTRAL];
+}
+
 export const SCENERY_SPRITES = Object.freeze({
   // ---------------------------------------------------------------------------
   // Billboards / Placas (public/assets/billboards/)

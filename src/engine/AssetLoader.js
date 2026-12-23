@@ -1,14 +1,22 @@
-import { CAR_SPRITE_SHEET, getCarSpriteCell } from '../config/sprites.js';
+import {
+  CAR_SPRITE_SHEET,
+  FACE_SPRITE_SHEET,
+  FACE_STATES,
+  getCarSpriteCell,
+  getFaceSpriteCell,
+} from '../config/sprites.js';
 
 /**
  * AssetLoader — Carrega spritesheets de personagens em public/cars/<characterId>.png
- * (grade fixa 3x2) e catálogo de cenário/rivais em public/assets/,
+ * e public/faces/<characterId>.png, além do catálogo de cenário/rivais em public/assets/,
  * com cache otimizado em offscreen canvas e fallback seguro.
  */
 export class AssetLoader {
-  constructor(basePath = './cars') {
+  constructor(basePath = './cars', facesBasePath = './faces') {
     this.basePath = basePath.replace(/\/+$/, '');
+    this.facesBasePath = facesBasePath.replace(/\/+$/, '');
     this.vehicles = new Map();
+    this.faces = new Map();
     this.scenery = new Map();
   }
 
@@ -87,6 +95,94 @@ export class AssetLoader {
 
   getCharacter(characterId) {
     return this.vehicles.get(characterId) || null;
+  }
+
+  /**
+   * Carrega a spritesheet de rostos/expressões do personagem em public/faces/<characterId>.png.
+   *
+   * Suporta a grade padrão 3x2 (frameW = img.width / 3, frameH = img.height / 2) e
+   * detecta automaticamente imagens quadradas 3x3 (ex: 2048x2048) preservando os
+   * índices [0,0]..[1,2] sem cortar os retratos.
+   *
+   * @param {string} characterId - Ex: 'dick_bigodista'
+   * @param {object} [options]
+   * @param {number} [options.maxWidth=960]
+   * @param {number} [options.cols=FACE_SPRITE_SHEET.COLS]
+   * @param {number | null} [options.rows=null]
+   */
+  async loadFaceSpriteSheet(
+    characterId,
+    { maxWidth = 960, cols = FACE_SPRITE_SHEET.COLS, rows = null } = {},
+  ) {
+    const url = `${this.facesBasePath}/${characterId}.png`;
+    let image = null;
+    let resolvedRows = rows || FACE_SPRITE_SHEET.ROWS;
+
+    try {
+      const rawImg = await this._loadImage(url);
+      if (!rows) {
+        const aspect = rawImg.naturalWidth / rawImg.naturalHeight;
+        // Imagem quadrada (~1:1) com 3 colunas indica grade 3x3; retangular (~3:2) indica 3x2
+        resolvedRows = aspect < 1.2 ? 3 : FACE_SPRITE_SHEET.ROWS;
+      }
+      image = this._optimizeImage(rawImg, maxWidth);
+      console.info(
+        `[AssetLoader] Spritesheet de rostos "${characterId}" carregada ` +
+          `(${image.width}x${image.height}, grade ${cols}x${resolvedRows}).`,
+      );
+    } catch {
+      console.warn(
+        `[AssetLoader] Spritesheet de rostos não encontrada ou falhou ao carregar: "${url}".`,
+      );
+    }
+
+    const bundle = {
+      characterId,
+      url,
+      image,
+      cols,
+      rows: resolvedRows,
+      loaded: Boolean(image),
+      getFrameRect: (state = FACE_STATES.NEUTRAL) => {
+        if (!image) return null;
+        const imgW = image.width || image.naturalWidth;
+        const imgH = image.height || image.naturalHeight;
+        const frameW = imgW / cols;
+        const frameH = imgH / resolvedRows;
+        const [row, col] = getFaceSpriteCell(state);
+
+        return {
+          image,
+          sx: col * frameW,
+          sy: row * frameH,
+          sw: frameW,
+          sh: frameH,
+          row,
+          col,
+        };
+      },
+    };
+
+    this.faces.set(characterId, bundle);
+    return bundle;
+  }
+
+  getFace(characterId) {
+    return this.faces.get(characterId) || null;
+  }
+
+  /**
+   * Carrega em paralelo o carro (public/cars/<characterId>.png) e os rostos
+   * (public/faces/<characterId>.png) de um personagem.
+   *
+   * @param {string} characterId
+   */
+  async loadCharacterAssets(characterId) {
+    const [vehicle, face] = await Promise.all([
+      this.loadCharacterSpriteSheet(characterId),
+      this.loadFaceSpriteSheet(characterId),
+    ]);
+    return { characterId, vehicle, face };
   }
 
   /**

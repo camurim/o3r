@@ -1,0 +1,129 @@
+import { FACE_SPRITE_SHEET, FACE_STATES, getFaceSpriteCell } from './sprites.js';
+
+/**
+ * Registro centralizado de personagens jogáveis do O3R — OutOfOffice Racers.
+ *
+ * Para adicionar um novo piloto no futuro:
+ *   1. Adicione a spritesheet 3x2 do carro em public/cars/<id>.png
+ *   2. Adicione a spritesheet de rostos em public/faces/<id>.png
+ *   3. Registre o objeto abaixo com available: true e (opcionalmente) ajuste
+ *      WHEEL_OFFSETS[<id>] em src/config/sprites.js.
+ */
+export const CHARACTERS = Object.freeze([
+  Object.freeze({
+    id: 'dick_bigodista',
+    name: 'Dick Bigodista',
+    subtitle: 'Fiat Uno Mean Machine',
+    carSpritePath: './cars/dick_bigodista.png',
+    faceSpritePath: './faces/dick_bigodista.png',
+    available: true,
+    accentColor: '#FF9E2C',
+  }),
+  // Placeholder para validação da futura tela de seleção de personagens
+  Object.freeze({
+    id: 'coming_soon_02',
+    name: 'Em breve',
+    subtitle: 'Novo piloto em desenvolvimento',
+    carSpritePath: null,
+    faceSpritePath: null,
+    available: false,
+    accentColor: '#00D4FF',
+  }),
+]);
+
+export const DEFAULT_CHARACTER_ID = 'dick_bigodista';
+
+/**
+ * Retorna a definição do personagem pelo id (com fallback para o personagem padrão).
+ *
+ * @param {string} characterId
+ */
+export function getCharacterById(characterId = DEFAULT_CHARACTER_ID) {
+  return (
+    CHARACTERS.find((char) => char.id === characterId && char.available) ||
+    CHARACTERS.find((char) => char.id === DEFAULT_CHARACTER_ID) ||
+    CHARACTERS[0]
+  );
+}
+
+/**
+ * Renderiza o frame SELECT ([0, 0]) da spritesheet de rostos em qualquer <canvas>
+ * de card ou tela de seleção futura.
+ *
+ * Aceita tanto o `faceBundle` retornado pelo AssetLoader quanto um HTMLImageElement
+ * ou HTMLCanvasElement carregado diretamente.
+ *
+ * @param {HTMLCanvasElement} targetCanvas
+ * @param {object | HTMLImageElement | HTMLCanvasElement} faceSource
+ * @param {object} [options]
+ * @param {string} [options.background='#2B1B4E']
+ * @param {number} [options.padding=0]
+ * @returns {boolean} true se o frame foi desenhado com sucesso
+ */
+export function renderCharacterSelectFrame(
+  targetCanvas,
+  faceSource,
+  { background = '#2B1B4E', padding = 0 } = {},
+) {
+  if (!targetCanvas || !faceSource) return false;
+  const ctx = targetCanvas.getContext('2d');
+  if (!ctx) return false;
+
+  const w = targetCanvas.width;
+  const h = targetCanvas.height;
+
+  ctx.clearRect(0, 0, w, h);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  let frame = null;
+  if (typeof faceSource.getFrameRect === 'function') {
+    frame = faceSource.getFrameRect(FACE_STATES.SELECT);
+  } else {
+    const imgW = faceSource.width || faceSource.naturalWidth;
+    const imgH = faceSource.height || faceSource.naturalHeight;
+    if (!imgW || !imgH) return false;
+
+    const cols = FACE_SPRITE_SHEET.COLS;
+    const rows = imgW / imgH < 1.2 ? 3 : FACE_SPRITE_SHEET.ROWS;
+    const frameW = imgW / cols;
+    const frameH = imgH / rows;
+    const [row, col] = getFaceSpriteCell(FACE_STATES.SELECT);
+
+    frame = {
+      image: faceSource,
+      sx: col * frameW,
+      sy: row * frameH,
+      sw: frameW,
+      sh: frameH,
+    };
+  }
+
+  if (!frame || !frame.image) return false;
+
+  const destW = Math.max(1, w - padding * 2);
+  const destH = Math.max(1, h - padding * 2);
+  ctx.drawImage(frame.image, frame.sx, frame.sy, frame.sw, frame.sh, padding, padding, destW, destH);
+  return true;
+}
+
+/**
+ * Extrai o frame SELECT ([0, 0]) como Data URL (PNG) pronto para uso em <img>
+ * ou cards HTML na futura tela de seleção de personagens.
+ *
+ * @param {object | HTMLImageElement | HTMLCanvasElement} faceSource
+ * @param {number} [size=160]
+ * @param {object} [options]
+ * @returns {string | null}
+ */
+export function extractCharacterSelectDataUrl(faceSource, size = 160, options = {}) {
+  if (typeof document === 'undefined' || !faceSource) return null;
+  const offscreen = document.createElement('canvas');
+  offscreen.width = size;
+  offscreen.height = size;
+
+  const ok = renderCharacterSelectFrame(offscreen, faceSource, options);
+  return ok ? offscreen.toDataURL('image/png') : null;
+}

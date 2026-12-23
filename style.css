@@ -466,13 +466,237 @@ body {
 }
 
 /* ==========================================================================
-   Bottom-Right: Gear + Speedometer + Dynamic 16-LED Tachometer Bar
+   Bottom Row: Doomguy-style Pilot Portrait + Gear/Speedometer/LED Tachometer
    ========================================================================== */
 
 .hud-bottom-row {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.hud-panel--portrait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.42rem;
+  background: linear-gradient(180deg, rgba(43, 27, 78, 0.92) 0%, rgba(20, 11, 41, 0.94) 100%);
+  border: 2px solid var(--sunset-gold);
+  box-shadow:
+    0 0 0 1px rgba(0, 212, 255, 0.35),
+    0 0 18px rgba(255, 158, 44, 0.3),
+    0 8px 22px rgba(10, 4, 24, 0.72);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.hud-panel--portrait[data-face-state='ANGRY'] {
+  border-color: var(--arcade-red);
+  box-shadow:
+    0 0 0 1px rgba(255, 46, 136, 0.55),
+    0 0 22px rgba(217, 43, 58, 0.65),
+    0 8px 22px rgba(10, 4, 24, 0.75);
+}
+
+.hud-panel--portrait[data-face-state='LAUGH'] {
+  border-color: var(--electric-cyan);
+  box-shadow:
+    0 0 0 1px rgba(255, 158, 44, 0.45),
+    0 0 22px rgba(0, 212, 255, 0.58),
+    0 8px 22px rgba(10, 4, 24, 0.75);
+}
+
+.hud-panel--portrait[data-face-state='WIN'] {
+  border-color: var(--sunset-gold);
+  box-shadow:
+    0 0 0 1px rgba(0, 212, 255, 0.65),
+    0 0 26px rgba(255, 158, 44, 0.78),
+    0 8px 22px rgba(10, 4, 24, 0.75);
+}
+
+.hud-panel--portrait[data-face-state='LOSE'] {
+  border-color: rgba(160, 130, 195, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(43, 27, 78, 0.7),
+    0 8px 20px rgba(10, 4, 24, 0.75);
+}
+
+.hud-panel--portrait[data-face-state='SELECT'] {
+  border-color: var(--retro-magenta);
+  box-shadow:
+    0 0 0 1px rgba(255, 158, 44, 0.45),
+    0 0 20px rgba(255, 46, 136, 0.52),
+    0 8px 22px rgba(10, 4, 24, 0.75);
+}
+
+.portrait-frame {
+  position: relative;
+  width: clamp(74px, 8.6vw, 108px);
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--twilight-purple);
+  border: 1.5px solid rgba(0, 212, 255, 0.55);
+  box-shadow: inset 0 0 16px rgba(10, 4, 24, 0.72);
+}
+
+.portrait-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.portrait-meta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0 0.1rem;
+}
+
+.portrait-name {
+  font-family: var(--font-title);
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  color: var(--sunset-gold);
+  white-space: nowrap;
+}
+
+.portrait-state {
+  font-family: var(--font-ui);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0.08rem 0.32rem;
+  border-radius: 4px;
+  background: rgba(0, 212, 255, 0.15);
+  border: 1px solid rgba(0, 212, 255, 0.4);
+  color: var(--electric-cyan);
+}
+
+.hud-panel--portrait[data-face-state='ANGRY'] .portrait-state {
+  background: rgba(217, 43, 58, 0.24);
+  border-color: var(--arcade-red);
+  color: #ff9ca6;
+}
+
+.hud-panel--portrait[data-face-state='WIN'] .portrait-state {
+  background: rgba(255, 158, 44, 0.24);
+  border-color: var(--sunset-gold);
+  color: #ffd79e;
+}
+
+.hud-panel--portrait[data-face-state='LOSE'] .portrait-state {
+  background: rgba(140, 118, 175, 0.18);
+  border-color: rgba(160, 130, 195, 0.45);
+  color: #c5b6de;
+}
+
+/* Sinergia visual da moldura e POS em ultrapassagens, colisões e vitória */
+.hud-panel--portrait.is-pulse-overtake {
+  animation: portrait-flash-overtake 520ms ease-out;
+}
+
+.hud-panel--portrait.is-pulse-danger {
+  animation: portrait-flash-danger 420ms ease-out;
+}
+
+.hud-panel--portrait.is-pulse-win {
+  animation: portrait-flash-win 750ms ease-out 2;
+}
+
+.hud-value.is-pos-up {
+  animation: pos-pop-up 420ms ease-out;
+}
+
+.hud-value.is-pos-down {
+  animation: pos-pop-down 420ms ease-out;
+}
+
+@keyframes portrait-flash-overtake {
+  0% {
+    border-color: var(--electric-cyan);
+    box-shadow:
+      0 0 0 2px var(--sunset-gold),
+      0 0 32px rgba(0, 212, 255, 0.9),
+      0 8px 22px rgba(10, 4, 24, 0.75);
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes portrait-flash-danger {
+  0% {
+    border-color: var(--arcade-red);
+    box-shadow:
+      0 0 0 2px var(--arcade-red),
+      0 0 32px rgba(217, 43, 58, 0.95),
+      0 8px 22px rgba(10, 4, 24, 0.75);
+    transform: translateX(-5px);
+  }
+  25% {
+    transform: translateX(5px);
+  }
+  50% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes portrait-flash-win {
+  0% {
+    border-color: var(--sunset-gold);
+    box-shadow:
+      0 0 0 2px var(--electric-cyan),
+      0 0 36px rgba(255, 158, 44, 0.95);
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pos-pop-up {
+  0% {
+    color: var(--electric-cyan);
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pos-pop-down {
+  0% {
+    color: var(--arcade-red);
+    transform: scale(0.9);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.timeover-card.is-win {
+  border-color: var(--sunset-gold);
+  box-shadow:
+    0 0 36px rgba(255, 158, 44, 0.6),
+    0 0 18px rgba(0, 212, 255, 0.45);
+}
+
+.timeover-card.is-win .timeover-title {
+  color: var(--sunset-gold);
+  text-shadow:
+    0 3px 0 #4d1935,
+    0 0 22px rgba(255, 158, 44, 0.75);
 }
 
 .hud-panel--tach {

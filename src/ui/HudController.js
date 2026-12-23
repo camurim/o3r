@@ -1,3 +1,6 @@
+import { FACE_STATES } from '../config/sprites.js';
+import { PortraitController } from './PortraitController.js';
+
 /**
  * HudController — Controla o HUD arcade retrô sobreposto ao canvas,
  * atualizando o DOM apenas quando os valores mudam.
@@ -18,11 +21,14 @@ export class HudController {
       checkpointBanner: document.getElementById('hud-checkpoint-banner'),
       checkpointBonus: document.getElementById('hud-checkpoint-bonus'),
       speechBubble: document.getElementById('hud-speech-bubble'),
+      speechSpeaker: document.getElementById('hud-speech-speaker'),
       speechText: document.getElementById('hud-speech-text'),
       muteBtn: document.getElementById('hud-mute-btn'),
       muteIcon: document.getElementById('hud-mute-icon'),
       muteLabel: document.getElementById('hud-mute-label'),
       timeOver: document.getElementById('hud-timeover'),
+      endCard: document.getElementById('hud-end-card'),
+      endTitle: document.getElementById('hud-end-title'),
       finalScore: document.getElementById('hud-final-score'),
       restartBtn: document.getElementById('hud-restart-btn'),
       fps: document.getElementById('hud-fps'),
@@ -31,6 +37,7 @@ export class HudController {
 
     this._cache = {};
     this._ledElements = this._buildLedScale();
+    this.portrait = new PortraitController();
 
     if (this.el.muteBtn && onToggleMute) {
       this.el.muteBtn.addEventListener('click', () => {
@@ -46,6 +53,75 @@ export class HudController {
         this.el.restartBtn.blur();
       });
     }
+  }
+
+  setCharacter(character) {
+    if (!character) return;
+    this.portrait.setCharacterName(character.name);
+    if (this.el.speechSpeaker) {
+      this.el.speechSpeaker.textContent = character.name.toUpperCase();
+    }
+  }
+
+  setFaceBundle(faceBundle) {
+    this.portrait.setFaceBundle(faceBundle);
+  }
+
+  setFaceState(state, durationMs = 2000, options = {}) {
+    this.portrait.setFaceState(state, durationMs, options);
+  }
+
+  /**
+   * Conecta os eventos reais da corrida (ultrapassagem, ser ultrapassado, colisão,
+   * vitória e derrota) às expressões do retrato e pulsos visuais da HUD.
+   *
+   * @param {Array<{ type: string, position?: number, reason?: string, target?: string }>} events
+   */
+  handleRaceEvents(events) {
+    if (!events || events.length === 0) return;
+
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      switch (ev.type) {
+        case 'WIN':
+          this.portrait.setFaceState(FACE_STATES.WIN, 0);
+          this.portrait.pulseFrame('win');
+          break;
+        case 'LOSE':
+          this.portrait.setFaceState(FACE_STATES.LOSE, 0);
+          this.portrait.pulseFrame('danger');
+          break;
+        case 'OVERTAKE':
+          this.portrait.setFaceState(FACE_STATES.LAUGH, 2000);
+          this.portrait.pulseFrame('overtake');
+          this._pulsePos('up');
+          break;
+        case 'OVERTAKEN':
+          this.portrait.setFaceState(FACE_STATES.ANGRY, 2000);
+          this.portrait.pulseFrame('danger');
+          this._pulsePos('down');
+          break;
+        case 'COLLISION':
+          this.portrait.pulseFrame('danger');
+          if (ev.target === 'rival') {
+            this.portrait.setFaceState(FACE_STATES.ANGRY, 1400);
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  _pulsePos(direction) {
+    if (!this.el.pos) return;
+    this.el.pos.classList.remove('is-pos-up', 'is-pos-down');
+    void this.el.pos.offsetWidth;
+    this.el.pos.classList.add(direction === 'up' ? 'is-pos-up' : 'is-pos-down');
+  }
+
+  resetPortrait() {
+    this.portrait.reset();
   }
 
   setMutedState(isMuted) {
@@ -103,20 +179,43 @@ export class HudController {
       this.el.speechBubble.classList.toggle('is-visible', showSpeech);
     }
 
-    // Overlay de Time Over
-    if (this._cache.isTimeOver !== player.isTimeOver && this.el.timeOver) {
-      this._cache.isTimeOver = player.isTimeOver;
-      this.el.timeOver.hidden = !player.isTimeOver;
-      if (player.isTimeOver) {
+    // Overlay de Fim de Corrida (Vitória ou Derrota / Time Over)
+    const endStateKey = player.raceResult || (player.isTimeOver ? 'LOSE' : '');
+    if (this._cache.endStateKey !== endStateKey && this.el.timeOver) {
+      this._cache.endStateKey = endStateKey;
+      const isFinished = Boolean(endStateKey);
+      this.el.timeOver.hidden = !isFinished;
+
+      if (isFinished) {
+        const isWin = endStateKey === 'WIN';
         this._setText('finalScore', String(player.score).padStart(6, '0'));
+        if (this.el.endCard) {
+          this.el.endCard.classList.toggle('is-win', isWin);
+        }
+        if (this.el.endTitle) {
+          this.el.endTitle.textContent = isWin
+            ? 'YOU WIN! 1º LUGAR!'
+            : player.isTimeOver
+              ? 'TIME OVER!'
+              : `FIM DE CORRIDA (${player.racePosition}º)`;
+        }
+      } else {
+        if (this.el.endCard) this.el.endCard.classList.remove('is-win');
+        this.portrait.reset();
       }
     }
+
+    // Atualiza o retrato animado do piloto (estilo Doomguy)
+    this.portrait.update(player.speedPercent);
 
     // Badge de status no cabeçalho
     let statusText = 'READY';
     let statusClass = 'hud-badge';
-    if (player.isTimeOver) {
-      statusText = 'TIME OVER';
+    if (player.raceResult === 'WIN') {
+      statusText = 'WINNER!';
+      statusClass = 'hud-badge hud-badge--turbo';
+    } else if (player.isTimeOver || player.raceResult === 'LOSE') {
+      statusText = player.isTimeOver ? 'TIME OVER' : 'FINISH';
       statusClass = 'hud-badge hud-badge--danger';
     } else if (player.crashTimer > 0) {
       statusText = 'CRASH!';

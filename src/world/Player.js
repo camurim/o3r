@@ -8,6 +8,7 @@ const TAUNT_DURATION_SECONDS = 1.5;
 const INITIAL_TIME_SECONDS = 45.0;
 const LAP_BONUS_SECONDS = 15;
 const TOTAL_RACERS = 12;
+const TOTAL_LAPS = 2;
 
 const STEER_RAMP_RATE = 3.2;
 const STEER_RETURN_RATE = 5.5;
@@ -66,22 +67,26 @@ export class Player {
     this.gear = 'N';
     this.gearRpm = 0;
 
-    // OutRun Countdown & Checkpoints
+    // OutRun Countdown, Checkpoints & Fim de Corrida
     this.raceStarted = false;
     this.timeRemaining = INITIAL_TIME_SECONDS;
     this.isTimeOver = false;
+    this.raceResult = null; // null | 'WIN' | 'LOSE'
     this.checkpointFlashTimer = 0;
     this.lastCheckpointBonus = 0;
     this._lastLowTimeSecond = 10;
 
-    // Score, Distance & Position
+    // Score, Distance, Position & Eventos da Corrida
     this.score = 0;
     this.totalDistance = 0;
     this.totalRacers = TOTAL_RACERS;
     this.racePosition = TOTAL_RACERS;
+    this._positionPenalty = 0;
+    this._events = [];
 
     // Lap tracking
     this.lap = 1;
+    this.totalLaps = TOTAL_LAPS;
     this.currentLapTime = 0;
     this.lastLapTime = null;
   }
@@ -100,6 +105,21 @@ export class Player {
 
   get isTaunting() {
     return this.tauntTimer > 0;
+  }
+
+  get isRaceFinished() {
+    return this.isTimeOver || this.raceResult !== null;
+  }
+
+  consumeEvents() {
+    if (this._events.length === 0) return [];
+    const batch = this._events;
+    this._events = [];
+    return batch;
+  }
+
+  _emitEvent(type, payload = {}) {
+    this._events.push({ type, ...payload });
   }
 
   triggerTaunt(duration = TAUNT_DURATION_SECONDS, sound = null) {
@@ -139,12 +159,12 @@ export class Player {
     }
 
     // Inicia o cronômetro assim que o jogador acelera pela primeira vez
-    if (!this.raceStarted && input.accelerate && !this.isTimeOver) {
+    if (!this.raceStarted && input.accelerate && !this.isRaceFinished) {
       this.raceStarted = true;
     }
 
     // Countdown estilo OutRun
-    if (this.raceStarted && !this.isTimeOver) {
+    if (this.raceStarted && !this.isRaceFinished) {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
 
       // Beep de alerta nos últimos 5 segundos
@@ -156,6 +176,8 @@ export class Player {
 
       if (this.timeRemaining <= 0) {
         this.isTimeOver = true;
+        this.raceResult = 'LOSE';
+        this._emitEvent('LOSE', { reason: 'TIME_OVER', position: this.racePosition });
         if (sound) sound.playTimeOver();
       }
     }
@@ -166,10 +188,10 @@ export class Player {
     this.totalDistance += stepDistance;
 
     // Steering input + smooth tilt response
-    if (!this.isTimeOver && input.left && !input.right) {
+    if (!this.isRaceFinished && input.left && !input.right) {
       this.x -= dx;
       this.steer = clamp(this.steer - STEER_RAMP_RATE * dt, -1, 1);
-    } else if (!this.isTimeOver && input.right && !input.left) {
+    } else if (!this.isRaceFinished && input.right && !input.left) {
       this.x += dx;
       this.steer = clamp(this.steer + STEER_RAMP_RATE * dt, -1, 1);
     } else {
@@ -188,9 +210,9 @@ export class Player {
     // Centrifugal force pushes the car toward the outside of curves
     this.x -= dx * speedPercent * playerSegment.curve * PHYSICS.CENTRIFUGAL;
 
-    // Acceleration / braking / coasting (desacelera até parar em Time Over)
-    this.isBraking = Boolean(!this.isTimeOver && input.brake && this.speed > 50);
-    if (this.isTimeOver) {
+    // Acceleration / braking / coasting (desacelera até parar no fim da corrida)
+    this.isBraking = Boolean(!this.isRaceFinished && input.brake && this.speed > 50);
+    if (this.isRaceFinished) {
       this.speed = accelerate(this.speed, PHYSICS.OFF_ROAD_DECEL, dt);
     } else if (input.accelerate) {
       this.speed = accelerate(this.speed, PHYSICS.ACCEL, dt);
@@ -201,6 +223,7 @@ export class Player {
     }
 
     // Off-road drag + colisão com placas, árvores e obstáculos de acostamento
+    let collided = false;
     this.isOffRoad = this.x < -1 || this.x > 1;
     if (this.isOffRoad) {
       if (this.speed > PHYSICS.OFF_ROAD_LIMIT) {
@@ -216,7 +239,8 @@ export class Player {
         if (overlap(this.x, PLAYER_COLLISION_WIDTH, spriteCenter, spriteW, 0.85)) {
           this.speed = PHYSICS.MAX_SPEED / 5;
           this.position = wrap(playerSegment.p1.world.z, -PLAYER_Z, track.trackLength);
-          this._triggerCrash(sound);
+          this._triggerCrash(sound, 'scenery');
+          collided = true;
           break;
         }
       }
@@ -230,7 +254,8 @@ export class Player {
         if (overlap(this.x, PLAYER_COLLISION_WIDTH, car.offset, carW, 0.8)) {
           this.speed = car.speed * (car.speed / this.speed);
           this.position = wrap(car.z, -PLAYER_Z, track.trackLength);
-          this._triggerCrash(sound);
+          this._triggerCrash(sound, 'rival');
+          collided = true;
           break;
         }
       }
@@ -243,11 +268,48 @@ export class Player {
     // Atualiza marcha (N / 1-5) e RPM dinâmico por marcha
     this._updateGearbox();
 
-    // Atualiza pontuação e posição estimada na corrida
-    if (this.raceStarted && !this.isTimeOver && this.speed > 0) {
-      this.score += Math.round(stepDistance * 0.045 * (1 + speedPercent));
-      const progressRatio = clamp(this.totalDistance / (track.trackLength * 1.15), 0, 1);
-      this.racePosition = Math.max(1, Math.round(TOTAL_RACERS - progressRatio * (TOTAL_RACERS - 1)));
+    const prevPlayerZ = wrap(startPosition, PLAYER_Z, track.trackLength);
+    const currPlayerZ = wrap(this.position, PLAYER_Z, track.trackLength);
+
+    // Detecção de ultrapassagens reais de rivais + atualização de posição e placar
+    if (this.raceStarted && !this.isRaceFinished) {
+      let overtookRival = false;
+      let overtakenByRival = false;
+
+      if (!collided && track.cars?.length) {
+        for (let i = 0; i < track.cars.length; i++) {
+          const car = track.cars[i];
+          const prevCarZ = wrap(car.z, -dt * car.speed, track.trackLength);
+
+          if (this.speed > car.speed && this._crossedZ(prevPlayerZ, currPlayerZ, car.z, track.trackLength)) {
+            overtookRival = true;
+            this.score += 250;
+          } else if (car.speed > this.speed && this._crossedZ(prevCarZ, car.z, currPlayerZ, track.trackLength)) {
+            overtakenByRival = true;
+          }
+        }
+      }
+
+      if (this.speed > 0) {
+        this.score += Math.round(stepDistance * 0.045 * (1 + speedPercent));
+      }
+
+      if (overtookRival) {
+        this._positionPenalty = Math.max(0, this._positionPenalty - 1);
+      } else if (overtakenByRival) {
+        this._positionPenalty = Math.min(3, this._positionPenalty + 1);
+      }
+
+      const prevRacePos = this.racePosition;
+      const progressRatio = clamp(this.totalDistance / (track.trackLength * 0.94), 0, 1);
+      const basePosition = Math.max(1, Math.round(TOTAL_RACERS - progressRatio * (TOTAL_RACERS - 1)));
+      this.racePosition = clamp(basePosition + this._positionPenalty, 1, TOTAL_RACERS);
+
+      if (this.racePosition < prevRacePos || overtookRival) {
+        this._emitEvent('OVERTAKE', { position: this.racePosition });
+      } else if (this.racePosition > prevRacePos || overtakenByRival) {
+        this._emitEvent('OVERTAKEN', { position: this.racePosition });
+      }
     }
 
     // Update parallax layer offsets based on curve and distance traveled
@@ -262,9 +324,7 @@ export class Player {
     this.cityOffset = wrap(this.cityOffset, GAME_CONFIG.PARALLAX.CITY_SPEED * curveDelta, 1);
 
     // Verifica cruzamento de Checkpoints estilo OutRun
-    if (!this.isTimeOver && track.checkpoints?.length) {
-      const prevPlayerZ = wrap(startPosition, PLAYER_Z, track.trackLength);
-      const currPlayerZ = wrap(this.position, PLAYER_Z, track.trackLength);
+    if (!this.isRaceFinished && track.checkpoints?.length) {
       for (const cp of track.checkpoints) {
         if (this._crossedZ(prevPlayerZ, currPlayerZ, cp.z, track.trackLength)) {
           this._grantCheckpoint(cp.bonusSeconds, 1000, sound);
@@ -272,30 +332,42 @@ export class Player {
       }
     }
 
-    // Lap timer + bônus de tempo ao completar volta
+    // Lap timer + condição de vitória / derrota ao cruzar a linha de chegada
     if (this.position > PLAYER_Z) {
       if (this.currentLapTime > 0 && startPosition < PLAYER_Z) {
         this.lastLapTime = this.currentLapTime;
         this.currentLapTime = 0;
-        this.lap += 1;
-
-        if (!this.isTimeOver) {
-          this._grantCheckpoint(LAP_BONUS_SECONDS, 2500, sound);
-        }
 
         if (this.bestLapTime === null || this.lastLapTime < this.bestLapTime) {
           this.bestLapTime = this.lastLapTime;
           this._saveBestLap(this.bestLapTime);
         }
-      } else if (this.speed > 0 || this.currentLapTime > 0) {
+
+        if (!this.isRaceFinished) {
+          if (this.racePosition === 1) {
+            this.raceResult = 'WIN';
+            this.score += 5000;
+            this._emitEvent('WIN', { position: 1 });
+            if (sound) sound.playCheckpoint();
+          } else if (this.lap >= TOTAL_LAPS) {
+            this.raceResult = 'LOSE';
+            this._emitEvent('LOSE', { reason: 'POSITION', position: this.racePosition });
+            if (sound) sound.playTimeOver();
+          } else {
+            this.lap += 1;
+            this._grantCheckpoint(LAP_BONUS_SECONDS, 2500, sound);
+          }
+        }
+      } else if (!this.isRaceFinished && (this.speed > 0 || this.currentLapTime > 0)) {
         this.currentLapTime += dt;
       }
     }
   }
 
-  _triggerCrash(sound) {
-    if (this.crashTimer <= 0.15 && sound) {
-      sound.playCollision();
+  _triggerCrash(sound, target = 'rival') {
+    if (this.crashTimer <= 0.15) {
+      if (sound) sound.playCollision();
+      this._emitEvent('COLLISION', { target });
     }
     this.crashTimer = 0.45;
   }

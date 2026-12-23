@@ -94,12 +94,28 @@
 
             <!-- Comic 4th-Wall Speech Bubble above Dick Bigodista's car -->
             <div id="hud-speech-bubble" class="speech-bubble" role="status" aria-live="polite">
-              <span class="speech-speaker">DICK BIGODISTA</span>
+              <span id="hud-speech-speaker" class="speech-speaker">DICK BIGODISTA</span>
               <p id="hud-speech-text" class="speech-text">Sai da frente, estagiário!</p>
             </div>
 
-            <!-- Bottom-Right Cluster: Gear + Speedometer + Dynamic LED Scale -->
+            <!-- Bottom Row: Pilot Portrait (Doomguy-style) + Speedometer/Tachometer -->
             <div class="hud-bottom-row">
+              <div id="hud-portrait-panel" class="hud-panel hud-panel--portrait" data-face-state="NEUTRAL">
+                <div class="portrait-frame">
+                  <canvas
+                    id="hud-face-canvas"
+                    class="portrait-canvas"
+                    width="144"
+                    height="144"
+                    aria-label="Retrato animado do piloto Dick Bigodista"
+                  ></canvas>
+                </div>
+                <div class="portrait-meta">
+                  <span id="hud-portrait-name" class="portrait-name">DICK BIGODISTA</span>
+                  <span id="hud-face-state" class="portrait-state">NEUTRAL</span>
+                </div>
+              </div>
+
               <div class="hud-panel hud-panel--tach">
                 <div class="tach-top">
                   <div class="gear-box">
@@ -115,10 +131,10 @@
               </div>
             </div>
 
-            <!-- Time Over Overlay -->
+            <!-- Race Finish / Time Over Overlay -->
             <div id="hud-timeover" class="timeover-overlay" hidden>
-              <div class="timeover-card">
-                <h2 class="timeover-title">TIME OVER!</h2>
+              <div id="hud-end-card" class="timeover-card">
+                <h2 id="hud-end-title" class="timeover-title">TIME OVER!</h2>
                 <p class="timeover-score">
                   SCORE FINAL: <span id="hud-final-score">000000</span>
                 </p>
@@ -151,6 +167,10 @@
         <div class="control-group">
           <span class="control-label">REINICIAR</span>
           <kbd>R</kbd>
+        </div>
+        <div class="control-group">
+          <span class="control-label">ROSTO (DEBUG)</span>
+          <kbd>1</kbd><span class="control-sep">-</span><kbd>6</kbd>
         </div>
       </footer>
     </div>

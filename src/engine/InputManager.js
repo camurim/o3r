@@ -14,6 +14,18 @@ const KEY_MAP = Object.freeze({
   Space: 'taunt',
   KeyQ: 'taunt',
   KeyR: 'restart',
+  Digit1: 'face1',
+  Numpad1: 'face1',
+  Digit2: 'face2',
+  Numpad2: 'face2',
+  Digit3: 'face3',
+  Numpad3: 'face3',
+  Digit4: 'face4',
+  Numpad4: 'face4',
+  Digit5: 'face5',
+  Numpad5: 'face5',
+  Digit6: 'face6',
+  Numpad6: 'face6',
 });
 
 const PREVENT_DEFAULT_CODES = new Set([
@@ -59,6 +71,13 @@ export class InputManager {
   }
 
   get state() {
+    let faceDebugSlot = null;
+    for (let i = 1; i <= 6; i++) {
+      if (this.consumeJustPressed(`face${i}`)) {
+        faceDebugSlot = i;
+      }
+    }
+
     return {
       left: this._isActionPressed('left'),
       right: this._isActionPressed('right'),
@@ -66,6 +85,7 @@ export class InputManager {
       brake: this._isActionPressed('brake'),
       tauntTriggered: this.consumeJustPressed('taunt'),
       restartTriggered: this.consumeJustPressed('restart'),
+      faceDebugSlot,
     };
   }
 

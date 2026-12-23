@@ -23,11 +23,12 @@ o3r/
 ├── src/
 │   ├── main.js                 # Bootstrap da aplicação e ciclo de vida HMR
 │   ├── config/
+│   │   ├── characters.js       # Registro centralizado de personagens e extração do frame SELECT ([0, 0])
 │   │   ├── constants.js        # Constantes de câmera, pista, física e parallax
-│   │   ├── sprites.js          # Grade 3x2 de carros (CAR_SPRITE_GRID) e catálogo de cenário/rivais
+│   │   ├── sprites.js          # Grades de carros/rostos (CAR_SPRITE_GRID, FACE_SPRITE_GRID, WHEEL_OFFSETS) e cenário
 │   │   └── theme.js            # Paleta @o3r_retro_arcade e esquema de cores da pista
 │   ├── engine/
-│   │   ├── AssetLoader.js      # Carregador de spritesheets 3x2 em public/cars/<characterId>.png e cenário em public/assets/
+│   │   ├── AssetLoader.js      # Carregador de spritesheets em public/cars/, public/faces/ e cenário em public/assets/
 │   │   ├── GameLoop.js         # Game loop com fixed timestep (rAF + delta clamping)
 │   │   ├── InputManager.js     # Controles Setas + WASD + Q/Espaço/R com proteção contra scroll/blur
 │   │   ├── SoundManager.js     # Efeitos sonoros retrô procedurais via Web Audio API + Mute
@@ -37,7 +38,8 @@ o3r/
 │   │   ├── RoadRenderer.js     # Renderização de segmentos, clip de colinas, fog, tráfego e jogador
 │   │   └── SceneryRenderer.js  # Renderiza PNGs de public/assets/ ou placeholders geométricos
 │   ├── ui/
-│   │   └── HudController.js    # HUD retrô (velocímetro LED, marchas, timer OutRun, balão de fala)
+│   │   ├── HudController.js    # HUD retrô (velocímetro LED, marchas, timer OutRun, balão de fala)
+│   │   └── PortraitController.js # Retrato animado e reativo do piloto estilo Doomguy (SELECT/NEUTRAL/ANGRY/LAUGH/WIN/LOSE)
 │   └── world/
 │       ├── Player.js           # Física arcade, colisões, marchas, checkpoints e provocações
 │       ├── TrackBuilder.js     # Gerador procedimental da pista, cenário e rivais
@@ -59,6 +61,7 @@ o3r/
 | Virar à direita | `D` ou `→` |
 | Provocação (quebra da 4ª parede olhando para trás + balão de fala por 1.5s) | `Q` ou `Espaço` |
 | Reiniciar corrida | `R` |
+| Testar expressões do piloto na HUD (debug: `SELECT`, `NEUTRAL`, `ANGRY`, `LAUGH`, `WIN`, `LOSE`) | `1` a `6` |
 
 ## Scripts de Ciclo de Vida
 
