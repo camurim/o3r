@@ -19,9 +19,19 @@ export class RoadRenderer {
     this.dustTimer = 0;
     this.wheelScrollOffset = 0;
     this.tireParticles = [];
+    this.pickupParticles = [];
+    this.nitroParticles = [];
+    this._lastFuelBurst = 0;
     this._particleEmitCarry = 0;
     this._lastRenderTime = performance.now();
     this.sceneryRenderer = new SceneryRenderer();
+  }
+
+  resetEffects() {
+    this.tireParticles.length = 0;
+    this.pickupParticles.length = 0;
+    this.nitroParticles.length = 0;
+    this._lastFuelBurst = 0;
   }
 
   render(
@@ -62,6 +72,8 @@ export class RoadRenderer {
     let dx = -(baseSegment.curve * basePercent);
 
     const segmentCount = track.segments.length;
+    // Zoom sutil de FOV durante o Nitro (abre levemente a perspectiva para sensação de velocidade)
+    const effectiveDepth = CAMERA_DEPTH * (1 - (player.nitroBlend || 0) * 0.14);
 
     for (let n = 0; n < DRAW_DISTANCE; n++) {
       const segment = track.segments[(baseSegment.index + n) % segmentCount];
@@ -76,7 +88,7 @@ export class RoadRenderer {
         player.x * ROAD_WIDTH - x,
         playerY + CAMERA_HEIGHT,
         cameraZ,
-        CAMERA_DEPTH,
+        effectiveDepth,
         width,
         height,
         ROAD_WIDTH,
@@ -86,7 +98,7 @@ export class RoadRenderer {
         player.x * ROAD_WIDTH - x - dx,
         playerY + CAMERA_HEIGHT,
         cameraZ,
-        CAMERA_DEPTH,
+        effectiveDepth,
         width,
         height,
         ROAD_WIDTH,
@@ -96,7 +108,7 @@ export class RoadRenderer {
       dx += segment.curve;
 
       if (
-        segment.p1.camera.z <= CAMERA_DEPTH || // Behind camera
+        segment.p1.camera.z <= effectiveDepth || // Behind camera
         segment.p2.screen.y >= segment.p1.screen.y || // Back-face cull
         segment.p2.screen.y >= maxY // Clipped behind a closer hill
       ) {
@@ -166,6 +178,31 @@ export class RoadRenderer {
         }
       }
 
+      // Galões de combustível coletáveis na pista
+      if (segment.pickups?.length) {
+        for (let i = 0; i < segment.pickups.length; i++) {
+          const pickup = segment.pickups[i];
+          if (pickup.collected) continue;
+          const spriteScale = segment.p1.screen.scale;
+          const spriteX = segment.p1.screen.x + (spriteScale * pickup.offset * ROAD_WIDTH * width) / 2;
+          const spriteY = segment.p1.screen.y;
+
+          this.sceneryRenderer.drawSprite(
+            ctx,
+            width,
+            ROAD_WIDTH,
+            pickup.source,
+            spriteScale,
+            spriteX,
+            spriteY,
+            -0.5,
+            -1,
+            segment.clip,
+            sceneryBundle,
+          );
+        }
+      }
+
       // Placas, árvores e obstáculos de acostamento
       for (let i = 0; i < segment.sprites.length; i++) {
         const sprite = segment.sprites[i];
@@ -196,6 +233,8 @@ export class RoadRenderer {
 
     const hillSlope = playerSegment.p2.world.y - playerSegment.p1.world.y;
     this.drawPlayer(ctx, player, hillSlope, vehicleBundle, renderDt);
+    this._updateAndDrawNitroEffects(ctx, player, renderDt);
+    this._updateAndDrawPickupParticles(ctx, player, renderDt);
 
     ctx.restore();
   }
@@ -678,6 +717,156 @@ export class RoadRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText('O3R', 0, -39);
 
+    ctx.restore();
+  }
+
+  _updateAndDrawNitroEffects(ctx, player, dt) {
+    const blend = player.nitroBlend || 0;
+    const { width, height } = this;
+
+    // 1. Linhas de velocidade laterais em Electric Cyan (#00D4FF) e Retro Magenta (#FF2E88)
+    if (blend > 0.04) {
+      const now = performance.now();
+      const cx = width * 0.5;
+      const cy = height * 0.48;
+      const lineCount = 16;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < lineCount; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const phase = ((now * 0.0045 + i * 0.37) % 1);
+        const angleSpread = ((Math.floor(i / 2) / (lineCount / 2)) - 0.5) * 0.92;
+        const dirX = side * Math.cos(angleSpread);
+        const dirY = Math.sin(angleSpread);
+
+        const r1 = width * (0.28 + phase * 0.24);
+        const r2 = r1 + width * (0.09 + blend * 0.14);
+
+        ctx.strokeStyle = i % 3 === 0 ? PALETTE.RETRO_MAGENTA : PALETTE.ELECTRIC_CYAN;
+        ctx.globalAlpha = blend * (0.35 + 0.45 * (1 - phase));
+        ctx.lineWidth = 2 + blend * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + dirX * r1, cy + dirY * r1);
+        ctx.lineTo(cx + dirX * r2, cy + dirY * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Chamas e partículas neon saindo do escapamento traseiro durante o Nitro
+    if (player.nitroActive) {
+      const carCenterX = width * 0.5 + player.tiltAngle * 14;
+      const exhaustY = height - 46;
+
+      // Emite faíscas/chamas do escapamento (esquerdo/direito)
+      for (let i = 0; i < 3; i++) {
+        const pipeOffset = i % 2 === 0 ? -52 : 52;
+        this.nitroParticles.push({
+          x: carCenterX + pipeOffset + (Math.random() - 0.5) * 14,
+          y: exhaustY + (Math.random() - 0.5) * 8,
+          vx: (Math.random() - 0.5) * 55 - player.tiltAngle * 40,
+          vy: 90 + Math.random() * 140,
+          life: 0,
+          maxLife: 0.16 + Math.random() * 0.14,
+          size: 7 + Math.random() * 9,
+          color:
+            i === 0
+              ? PALETTE.ELECTRIC_CYAN
+              : i === 1
+                ? PALETTE.RETRO_MAGENTA
+                : PALETTE.SUNSET_GOLD,
+        });
+      }
+
+      // Núcleo brilhante de chama nos dois escapamentos
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (const pipeOffset of [-52, 52]) {
+        const fx = carCenterX + pipeOffset;
+        const flameLen = 18 + Math.random() * 18;
+        const grad = ctx.createRadialGradient(fx, exhaustY + 4, 2, fx, exhaustY + flameLen * 0.6, flameLen);
+        grad.addColorStop(0, '#FFFFFF');
+        grad.addColorStop(0.35, PALETTE.ELECTRIC_CYAN);
+        grad.addColorStop(0.75, PALETTE.RETRO_MAGENTA);
+        grad.addColorStop(1, 'rgba(255, 46, 136, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(fx, exhaustY + flameLen * 0.45, 14, flameLen, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (this.nitroParticles.length === 0) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = this.nitroParticles.length - 1; i >= 0; i--) {
+      const p = this.nitroParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.nitroParticles.splice(i, 1);
+        continue;
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const alpha = 1 - p.life / p.maxLife;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _updateAndDrawPickupParticles(ctx, player, dt) {
+    if (player.fuelPickupBurst !== this._lastFuelBurst) {
+      this._lastFuelBurst = player.fuelPickupBurst;
+      if (player.fuelPickupBurst > 0) {
+        const cx = this.width / 2 + player.tiltAngle * 14;
+        const cy = this.height - 96;
+        for (let i = 0; i < 20; i++) {
+          const angle = -Math.PI + Math.random() * Math.PI;
+          const speed = 110 + Math.random() * 210;
+          this.pickupParticles.push({
+            x: cx + (Math.random() - 0.5) * 140,
+            y: cy + (Math.random() - 0.5) * 40,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 40,
+            life: 0,
+            maxLife: 0.45 + Math.random() * 0.35,
+            size: 4 + Math.random() * 5,
+            color: i % 2 === 0 ? PALETTE.SUNSET_GOLD : '#39FF88',
+          });
+        }
+      }
+    }
+
+    if (this.pickupParticles.length === 0) return;
+
+    ctx.save();
+    for (let i = this.pickupParticles.length - 1; i >= 0; i--) {
+      const p = this.pickupParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.pickupParticles.splice(i, 1);
+        continue;
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 260 * dt;
+
+      const alpha = 1 - p.life / p.maxLife;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

@@ -20,6 +20,9 @@ export class CharacterSelectController {
     this.grid = document.getElementById('select-cards-grid');
     this.trackSection = document.getElementById('select-track-section');
     this.tracksGrid = document.getElementById('select-tracks-grid');
+    this.trackCounter = document.getElementById('select-track-counter');
+    this.trackPrevBtn = document.getElementById('track-prev-btn');
+    this.trackNextBtn = document.getElementById('track-next-btn');
     this.roadmapSection = document.getElementById('select-championship-roadmap');
     this.roadmapSteps = document.getElementById('roadmap-steps');
     this.modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
@@ -57,6 +60,33 @@ export class CharacterSelectController {
       this.editorBtn.addEventListener('click', () => {
         this.onOpenEditor();
       });
+    }
+
+    if (this.trackPrevBtn) {
+      this.trackPrevBtn.addEventListener('click', () => {
+        this._moveTrackSelection(-1);
+        this.trackPrevBtn.blur();
+      });
+    }
+
+    if (this.trackNextBtn) {
+      this.trackNextBtn.addEventListener('click', () => {
+        this._moveTrackSelection(1);
+        this.trackNextBtn.blur();
+      });
+    }
+
+    if (this.tracksGrid) {
+      this.tracksGrid.addEventListener(
+        'wheel',
+        (event) => {
+          if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+            event.preventDefault();
+            this.tracksGrid.scrollBy({ left: event.deltaY * 1.4, behavior: 'smooth' });
+          }
+        },
+        { passive: false },
+      );
     }
   }
 
@@ -180,18 +210,28 @@ export class CharacterSelectController {
     }
   }
 
-  setSelectedTrack(trackId, { silent = false } = {}) {
+  setSelectedTrack(trackId, { silent = false, scroll = true } = {}) {
     const tracks = TrackStorage.listAll();
-    const exists = tracks.some((t) => t.id === trackId);
-    if (!exists) return;
+    const selectedIdx = tracks.findIndex((t) => t.id === trackId);
+    if (selectedIdx < 0) return;
 
     const changed = this.selectedTrackId !== trackId;
     this.selectedTrackId = trackId;
 
+    let selectedBtn = null;
     for (const [id, btn] of this._trackButtons.entries()) {
       const isSelected = id === this.selectedTrackId;
       btn.classList.toggle('is-selected', isSelected);
       btn.setAttribute('aria-checked', String(isSelected));
+      if (isSelected) selectedBtn = btn;
+    }
+
+    if (this.trackCounter) {
+      this.trackCounter.textContent = `${selectedIdx + 1} / ${tracks.length}`;
+    }
+
+    if (scroll && selectedBtn) {
+      selectedBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
 
     if (changed && !silent && this.onTrackChange) {
@@ -317,6 +357,17 @@ export class CharacterSelectController {
 
       this.tracksGrid.appendChild(btn);
       this._trackButtons.set(track.id, btn);
+    }
+
+    const activeIdx = Math.max(0, tracks.findIndex((t) => t.id === this.selectedTrackId));
+    if (this.trackCounter) {
+      this.trackCounter.textContent = `${activeIdx + 1} / ${tracks.length}`;
+    }
+    const activeBtn = this._trackButtons.get(this.selectedTrackId);
+    if (activeBtn) {
+      requestAnimationFrame(() => {
+        activeBtn.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+      });
     }
   }
 

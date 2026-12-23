@@ -7,6 +7,7 @@ import { PortraitController } from './PortraitController.js';
  * atualizando o DOM apenas quando os valores mudam.
  */
 const LED_COUNT = 16;
+const FUEL_SEGMENTS = 10;
 
 export class HudController {
   constructor({
@@ -22,6 +23,20 @@ export class HudController {
       speed: document.getElementById('hud-speed'),
       gear: document.getElementById('hud-gear'),
       rpmBars: document.getElementById('hud-rpm-bars'),
+      fuelRow: document.getElementById('hud-fuel-row'),
+      fuelBars: document.getElementById('hud-fuel-bars'),
+      fuelPct: document.getElementById('hud-fuel-pct'),
+      lowFuelTag: document.getElementById('hud-low-fuel-tag'),
+      fuelPop: document.getElementById('hud-fuel-pop'),
+      fuelAlert: document.getElementById('hud-fuel-alert'),
+      nitroRow: document.getElementById('hud-nitro-row'),
+      nitroPct: document.getElementById('hud-nitro-pct'),
+      nitroSegs: [
+        document.getElementById('hud-nitro-seg-1'),
+        document.getElementById('hud-nitro-seg-2'),
+        document.getElementById('hud-nitro-seg-3'),
+      ],
+      portraitPanel: document.getElementById('hud-portrait-panel'),
       pos: document.getElementById('hud-pos'),
       score: document.getElementById('hud-score'),
       lap: document.getElementById('hud-lap'),
@@ -69,6 +84,7 @@ export class HudController {
 
     this._cache = {};
     this._ledElements = this._buildLedScale();
+    this._fuelSegElements = this._buildFuelSegments();
     this.portrait = new PortraitController();
     this.minimap = new MinimapRenderer();
 
@@ -364,6 +380,29 @@ export class HudController {
             this.portrait.setFaceState(FACE_STATES.ANGRY, 1400);
           }
           break;
+        case 'FUEL_PICKUP':
+          this._flashFuelPickup();
+          this.portrait.pulseFrame('overtake');
+          break;
+        case 'FUEL_LOW':
+          this.portrait.setFaceState(FACE_STATES.ANGRY, 1500);
+          this.portrait.pulseFrame('danger');
+          break;
+        case 'FUEL_EMPTY':
+          this.portrait.setFaceState(FACE_STATES.ANGRY, 2600, { force: true });
+          this.portrait.pulseFrame('danger');
+          break;
+        case 'NITRO_START':
+          this.portrait.setFaceState(FACE_STATES.LAUGH, 1400);
+          this.portrait.pulseFrame('overtake');
+          break;
+        case 'NITRO_RECHARGE':
+          if (this.el.nitroRow) {
+            this.el.nitroRow.classList.remove('is-recharged');
+            void this.el.nitroRow.offsetWidth;
+            this.el.nitroRow.classList.add('is-recharged');
+          }
+          break;
         default:
           break;
       }
@@ -377,8 +416,54 @@ export class HudController {
     this.el.pos.classList.add(direction === 'up' ? 'is-pos-up' : 'is-pos-down');
   }
 
+  _flashFuelPickup() {
+    if (this.el.fuelRow) {
+      this.el.fuelRow.classList.remove('is-refuel-flash');
+      void this.el.fuelRow.offsetWidth;
+      this.el.fuelRow.classList.add('is-refuel-flash');
+    }
+    if (this.el.fuelPop) {
+      this.el.fuelPop.classList.remove('is-visible');
+      void this.el.fuelPop.offsetWidth;
+      this.el.fuelPop.classList.add('is-visible');
+    }
+  }
+
   resetPortrait() {
     this.portrait.reset();
+  }
+
+  /**
+   * Limpa alertas, flashes e estados visuais de combustível/nitro ao reiniciar
+   * corrida ('COUNTDOWN'), trocar pista ou avançar etapa no Campeonato.
+   */
+  resetTelemetry() {
+    delete this._cache.fuelLit;
+    delete this._cache.fuelTier;
+    delete this._cache.showFuelAlert;
+    delete this._cache.showLowFuelTag;
+    delete this._cache.nitroRounded;
+    delete this._cache.nitroActive;
+    delete this._cache.nitroLocked;
+
+    if (this.el.fuelRow) {
+      this.el.fuelRow.classList.remove('tier-mid', 'tier-low', 'tier-empty', 'is-refuel-flash');
+      this.el.fuelRow.classList.add('tier-high');
+    }
+    if (this.el.lowFuelTag) this.el.lowFuelTag.hidden = true;
+    if (this.el.fuelAlert) this.el.fuelAlert.hidden = true;
+    if (this.el.fuelPop) this.el.fuelPop.classList.remove('is-visible');
+    if (this.el.nitroRow) this.el.nitroRow.classList.remove('is-active', 'is-locked', 'is-recharged');
+    if (this.el.portraitPanel) this.el.portraitPanel.classList.remove('is-nitro-glow');
+
+    for (let i = 0; i < this._fuelSegElements.length; i++) {
+      this._fuelSegElements[i].classList.add('is-lit');
+    }
+    for (let i = 0; i < this.el.nitroSegs.length; i++) {
+      if (this.el.nitroSegs[i]) this.el.nitroSegs[i].style.width = '100%';
+    }
+    this._setText('fuelPct', '100%');
+    this._setText('nitroPct', '3 / 3');
   }
 
   /**
@@ -473,6 +558,77 @@ export class HudController {
       }
     }
 
+    // Barra de Combustível segmentada (10 células):
+    // 100%-50% Electric Cyan | 50%-25% Sunset Gold | <25% Arcade Red piscando + "LOW FUEL"
+    const fuelPctInt = Math.ceil(player.fuelPercent * 100);
+    this._setText('fuelPct', `${fuelPctInt}%`);
+    const fuelLit = Math.ceil(player.fuelPercent * FUEL_SEGMENTS);
+    if (this._cache.fuelLit !== fuelLit) {
+      this._cache.fuelLit = fuelLit;
+      for (let i = 0; i < this._fuelSegElements.length; i++) {
+        this._fuelSegElements[i].classList.toggle('is-lit', i < fuelLit);
+      }
+    }
+
+    const fuelTier = player.isOutOfFuel
+      ? 'empty'
+      : player.fuel < 25
+        ? 'low'
+        : player.fuel < 50
+          ? 'mid'
+          : 'high';
+    if (this._cache.fuelTier !== fuelTier && this.el.fuelRow) {
+      this._cache.fuelTier = fuelTier;
+      this.el.fuelRow.classList.toggle('tier-high', fuelTier === 'high');
+      this.el.fuelRow.classList.toggle('tier-mid', fuelTier === 'mid');
+      this.el.fuelRow.classList.toggle('tier-low', fuelTier === 'low');
+      this.el.fuelRow.classList.toggle('tier-empty', fuelTier === 'empty');
+    }
+
+    const showLowFuelTag = player.raceStarted && player.isLowFuel;
+    if (this._cache.showLowFuelTag !== showLowFuelTag && this.el.lowFuelTag) {
+      this._cache.showLowFuelTag = showLowFuelTag;
+      this.el.lowFuelTag.hidden = !showLowFuelTag;
+    }
+
+    if (this._cache.showFuelAlert !== player.isOutOfFuel && this.el.fuelAlert) {
+      this._cache.showFuelAlert = player.isOutOfFuel;
+      this.el.fuelAlert.hidden = !player.isOutOfFuel;
+    }
+
+    if (this.el.fuelPop && player.fuelPickupFlashTimer <= 0 && this.el.fuelPop.classList.contains('is-visible')) {
+      this.el.fuelPop.classList.remove('is-visible');
+    }
+
+    // Barra de Nitro dividida em 3 segmentos (0 a 100%)
+    const nitroPct = player.nitroPercent * 100;
+    const nitroRounded = Math.round(nitroPct);
+    if (this._cache.nitroRounded !== nitroRounded) {
+      this._cache.nitroRounded = nitroRounded;
+      const segSize = 100 / 3;
+      const fullCharges = Math.ceil(nitroPct / segSize);
+      this._setText('nitroPct', `${Math.min(3, fullCharges)} / 3`);
+      for (let i = 0; i < 3; i++) {
+        const segEl = this.el.nitroSegs[i];
+        if (!segEl) continue;
+        const fill = Math.max(0, Math.min(100, ((nitroPct - i * segSize) / segSize) * 100));
+        segEl.style.width = `${fill}%`;
+      }
+    }
+
+    const nitroLocked = player.isOutOfFuel || player.nitro <= 0;
+    if (this._cache.nitroActive !== player.nitroActive || this._cache.nitroLocked !== nitroLocked) {
+      this._cache.nitroActive = player.nitroActive;
+      this._cache.nitroLocked = nitroLocked;
+      if (this.el.nitroRow) {
+        this.el.nitroRow.classList.toggle('is-active', player.nitroActive);
+        this.el.nitroRow.classList.toggle('is-locked', nitroLocked);
+      }
+      if (this.el.portraitPanel) {
+        this.el.portraitPanel.classList.toggle('is-nitro-glow', player.nitroActive);
+      }
+    }
+
     // Balão de fala cômico (1.5s quando o jogador olha para trás)
     const showSpeech = player.isTaunting && Boolean(player.tauntQuote);
     if (showSpeech) {
@@ -549,6 +705,15 @@ export class HudController {
     } else if (player.crashTimer > 0) {
       statusText = 'CRASH!';
       statusClass = 'hud-badge hud-badge--danger';
+    } else if (player.isOutOfFuel && player.raceStarted) {
+      statusText = 'TANQUE VAZIO!';
+      statusClass = 'hud-badge hud-badge--danger';
+    } else if (player.nitroActive) {
+      statusText = 'NITRO!';
+      statusClass = 'hud-badge hud-badge--turbo';
+    } else if (player.isLowFuel && player.raceStarted) {
+      statusText = 'LOW FUEL';
+      statusClass = 'hud-badge hud-badge--warn';
     } else if (player.isTaunting) {
       statusText = 'TAUNT!';
       statusClass = 'hud-badge hud-badge--turbo';
@@ -571,6 +736,19 @@ export class HudController {
       this.el.status.textContent = statusText;
       this.el.status.className = statusClass;
     }
+  }
+
+  _buildFuelSegments() {
+    if (!this.el.fuelBars) return [];
+    this.el.fuelBars.innerHTML = '';
+    const segs = [];
+    for (let i = 0; i < FUEL_SEGMENTS; i++) {
+      const seg = document.createElement('span');
+      seg.className = 'fuel-seg is-lit';
+      this.el.fuelBars.appendChild(seg);
+      segs.push(seg);
+    }
+    return segs;
   }
 
   _buildLedScale() {

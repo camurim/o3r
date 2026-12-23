@@ -60,6 +60,9 @@ export class SceneryRenderer {
       case 'barrier':
         this._drawBarrier(ctx, x, y, destW, destH, p);
         break;
+      case 'fuel':
+        this._drawFuelCan(ctx, x, y, destW, destH, p);
+        break;
       case 'van':
         this._drawRivalCar(ctx, x, y, destW, destH, p, true);
         break;
@@ -198,6 +201,64 @@ export class SceneryRenderer {
     // Faixa refletiva
     ctx.fillStyle = p.stripe;
     ctx.fillRect(cx - w * 0.22, y + h * 0.42, w * 0.44, h * 0.16);
+  }
+
+  _drawFuelCan(ctx, x, y, w, h, p) {
+    // Leve flutuação arcade para destacar o item coletável na pista
+    const bob = Math.sin(performance.now() * 0.007) * Math.min(6, h * 0.06);
+    const fy = y + bob;
+
+    // Sombra no asfalto
+    ctx.fillStyle = 'rgba(10, 4, 24, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + h * 0.96, w * 0.36, Math.max(2, h * 0.06), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Halo retrô dourado ao redor do galão
+    ctx.fillStyle = 'rgba(255, 158, 44, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, fy + h * 0.56, w * 0.52, h * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const bodyX = x + w * 0.14;
+    const bodyY = fy + h * 0.22;
+    const bodyW = w * 0.72;
+    const bodyH = h * 0.7;
+
+    // Bico inclinado (nozzle) em Sunset Gold
+    ctx.fillStyle = p.border || PALETTE.SUNSET_GOLD;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.2, bodyY + h * 0.04);
+    ctx.lineTo(x + w * 0.12, fy + h * 0.05);
+    ctx.lineTo(x + w * 0.28, fy + h * 0.02);
+    ctx.lineTo(x + w * 0.36, bodyY + h * 0.04);
+    ctx.closePath();
+    ctx.fill();
+
+    // Alça superior do galão
+    ctx.strokeStyle = p.border || PALETTE.SUNSET_GOLD;
+    ctx.lineWidth = Math.max(2, w * 0.065);
+    ctx.strokeRect(x + w * 0.44, fy + h * 0.09, w * 0.34, h * 0.14);
+
+    // Corpo principal em Arcade Red (#D92B3A) com borda Sunset Gold (#FF9E2C)
+    ctx.fillStyle = p.body || PALETTE.ARCADE_RED;
+    ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
+
+    ctx.strokeStyle = p.border || PALETTE.SUNSET_GOLD;
+    ctx.lineWidth = Math.max(1.8, w * 0.045);
+    ctx.strokeRect(bodyX, bodyY, bodyW, bodyH);
+
+    // Faixa de destaque interna + texto "FUEL"
+    ctx.fillStyle = 'rgba(20, 11, 41, 0.72)';
+    ctx.fillRect(bodyX + bodyW * 0.08, bodyY + bodyH * 0.26, bodyW * 0.84, bodyH * 0.44);
+
+    if (w >= 28) {
+      ctx.fillStyle = p.accent || PALETTE.WHITE;
+      ctx.font = `700 ${Math.max(8, Math.round(bodyH * 0.3))}px "Russo One", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.label || 'FUEL', x + w * 0.5, bodyY + bodyH * 0.49);
+    }
   }
 
   _drawBarrier(ctx, x, y, w, h, p) {

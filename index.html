@@ -193,6 +193,8 @@
               </div>
 
               <div class="hud-panel hud-panel--tach">
+                <div id="hud-fuel-pop" class="fuel-pop" aria-live="polite">+FUEL!</div>
+                <div id="hud-fuel-alert" class="fuel-alert" hidden aria-live="assertive">TANQUE VAZIO!</div>
                 <div class="tach-top">
                   <div class="gear-box">
                     <span class="hud-label">GEAR</span>
@@ -204,6 +206,30 @@
                   </div>
                 </div>
                 <div id="hud-rpm-bars" class="rpm-leds" aria-hidden="true"></div>
+                <div id="hud-fuel-row" class="fuel-meter tier-high" aria-label="Nível de combustível">
+                  <div class="fuel-meter-head">
+                    <span class="fuel-title-wrap">
+                      <span class="hud-label fuel-label">FUEL</span>
+                      <span id="hud-low-fuel-tag" class="low-fuel-tag" hidden>LOW FUEL</span>
+                    </span>
+                    <span id="hud-fuel-pct" class="fuel-pct">100%</span>
+                  </div>
+                  <div id="hud-fuel-bars" class="fuel-segments" aria-hidden="true"></div>
+                </div>
+                <div id="hud-nitro-row" class="nitro-meter" aria-label="Cargas de Nitro">
+                  <div class="fuel-meter-head">
+                    <span class="nitro-title-wrap">
+                      <span class="nitro-key-chip">[SHIFT]</span>
+                      <span class="hud-label nitro-label">NITRO</span>
+                    </span>
+                    <span id="hud-nitro-pct" class="nitro-pct">3 / 3</span>
+                  </div>
+                  <div class="nitro-segments" aria-hidden="true">
+                    <div class="nitro-seg"><div id="hud-nitro-seg-1" class="nitro-seg-fill"></div></div>
+                    <div class="nitro-seg"><div id="hud-nitro-seg-2" class="nitro-seg-fill"></div></div>
+                    <div class="nitro-seg"><div id="hud-nitro-seg-3" class="nitro-seg-fill"></div></div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -301,10 +327,33 @@
 
               <div id="select-cards-grid" class="select-cards-grid" role="listbox" aria-label="Pilotos disponíveis"></div>
 
-              <!-- Single Race Track Selector -->
+              <!-- Single Race Track Selector (Horizontal Carousel) -->
               <div id="select-track-section" class="select-track-section">
-                <span class="select-track-label">PISTA</span>
-                <div id="select-tracks-grid" class="select-tracks-grid" role="radiogroup" aria-label="Pistas disponíveis"></div>
+                <div class="select-track-header">
+                  <span class="select-track-label">PISTA</span>
+                  <span id="select-track-counter" class="select-track-counter">1 / 5</span>
+                </div>
+                <div class="track-carousel">
+                  <button
+                    id="track-prev-btn"
+                    class="track-carousel-btn"
+                    type="button"
+                    aria-label="Pista anterior"
+                    title="Pista anterior (↑)"
+                  >
+                    ◀
+                  </button>
+                  <div id="select-tracks-grid" class="select-tracks-grid" role="radiogroup" aria-label="Pistas disponíveis"></div>
+                  <button
+                    id="track-next-btn"
+                    class="track-carousel-btn"
+                    type="button"
+                    aria-label="Próxima pista"
+                    title="Próxima pista (↓)"
+                  >
+                    ▶
+                  </button>
+                </div>
               </div>
 
               <!-- Championship 5-Stage Visual Roadmap -->
@@ -456,6 +505,10 @@
         <div class="control-group">
           <span class="control-label">VIRAR</span>
           <kbd>A</kbd><kbd>D</kbd><span class="control-sep">/</span><kbd>←</kbd><kbd>→</kbd>
+        </div>
+        <div class="control-group">
+          <span class="control-label">NITRO</span>
+          <kbd>SHIFT</kbd><span class="control-sep">/</span><kbd>N</kbd>
         </div>
         <div class="control-group">
           <span class="control-label">PROVOCAR</span>

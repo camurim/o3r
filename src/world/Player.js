@@ -11,6 +11,19 @@ const LAP_BONUS_SECONDS = 15;
 const TOTAL_RACERS = 10;
 const TOTAL_LAPS = 2;
 
+const MAX_FUEL = 100;
+const DEFAULT_FUEL_CONSUMPTION_RATE = 4.2; // Unidades/s em velocidade máxima
+const LOW_FUEL_THRESHOLD = 25;
+const EMPTY_FUEL_SPEED_FACTOR = 0.3; // 30% da velocidade máxima com tanque vazio
+const EMPTY_FUEL_ACCEL_FACTOR = 0.32; // Aceleração bem reduzida sem combustível
+const DEFAULT_FUEL_PICKUP_AMOUNT = 35;
+
+const MAX_NITRO = 100;
+const NITRO_DRAIN_RATE = 24; // ~4.1s de turbo total (~1.4s por segmento)
+const NITRO_SPEED_FACTOR = 1.38; // +38% acima da velocidade máxima normal
+const NITRO_ACCEL_FACTOR = 2.45; // Aceleração forte instantânea
+const NITRO_CHECKPOINT_BONUS = 34; // Recarrega ~1 segmento ao passar checkpoint com folga de tempo
+
 const STEER_RAMP_RATE = 3.2;
 const STEER_RETURN_RATE = 5.5;
 const TURN_TILT_THRESHOLD = 0.15;
@@ -78,6 +91,26 @@ export class Player {
     this.gearRpm = 0;
     this.revLevel = 0;
 
+    // Combustível (0 a 100, reinicia cheio em toda corrida/etapa)
+    this.maxFuel = MAX_FUEL;
+    this.fuel = MAX_FUEL;
+    this.fuelConsumptionRate = DEFAULT_FUEL_CONSUMPTION_RATE;
+    this.fuelPickupFlashTimer = 0;
+    this.fuelPickupBurst = 0;
+    this._lowFuelWarned = false;
+    this._emptyFuelWarned = false;
+
+    // Nitro / Turbo (0 a 100% dividido em 3 segmentos, reinicia cheio em cada corrida)
+    this.maxNitro = MAX_NITRO;
+    this.nitro = MAX_NITRO;
+    this.nitroActive = false;
+    this.nitroBlend = 0; // 0..1 para suavizar zoom de FOV e linhas de velocidade
+    this._nitroSfxCooldown = 0;
+
+    if (trackConfig?.resetPickups) {
+      trackConfig.resetPickups();
+    }
+
     // OutRun Countdown, Checkpoints & Fim de Corrida
     this.raceStarted = false;
     this.timeRemaining = trackConfig?.initialTime || INITIAL_TIME_SECONDS;
@@ -124,6 +157,22 @@ export class Player {
 
   get isRaceFinished() {
     return this.isTimeOver || this.raceResult !== null;
+  }
+
+  get fuelPercent() {
+    return clamp(this.fuel / Math.max(1, this.maxFuel), 0, 1);
+  }
+
+  get isLowFuel() {
+    return this.fuel > 0 && this.fuel < LOW_FUEL_THRESHOLD;
+  }
+
+  get isOutOfFuel() {
+    return this.fuel <= 0;
+  }
+
+  get nitroPercent() {
+    return clamp(this.nitro / Math.max(1, this.maxNitro), 0, 1);
   }
 
   consumeEvents() {
@@ -203,7 +252,7 @@ export class Player {
 
   update(dt, input, track, sound = null) {
     if (input.restartTriggered) {
-      this.reset();
+      this.reset(track);
       if (sound) sound.playClick();
       return;
     }
@@ -226,6 +275,14 @@ export class Player {
 
     if (this.crashTimer > 0) {
       this.crashTimer = Math.max(0, this.crashTimer - dt);
+    }
+
+    if (this.fuelPickupFlashTimer > 0) {
+      this.fuelPickupFlashTimer = Math.max(0, this.fuelPickupFlashTimer - dt);
+    }
+
+    if (this._nitroSfxCooldown > 0) {
+      this._nitroSfxCooldown = Math.max(0, this._nitroSfxCooldown - dt);
     }
 
     // Inicia o cronômetro assim que o jogador acelera pela primeira vez
@@ -257,8 +314,61 @@ export class Player {
       }
     }
 
+    // Ativação do Nitro (bloqueado se combustível === 0 ou corrida finalizada)
+    const wasNitroActive = this.nitroActive;
+    const wantsNitro =
+      this.raceStarted &&
+      !this.isRaceFinished &&
+      !this.isOutOfFuel &&
+      !input.brake &&
+      Boolean(input.nitro) &&
+      this.nitro > 0 &&
+      (input.accelerate || this.speed > 50);
+
+    this.nitroActive = wantsNitro;
+    if (this.nitroActive) {
+      this.nitro = Math.max(0, this.nitro - NITRO_DRAIN_RATE * dt);
+      if (this.nitro <= 0) {
+        this.nitroActive = false;
+      }
+      if (!wasNitroActive && this.nitroActive) {
+        this._emitEvent('NITRO_START');
+        if (this._nitroSfxCooldown <= 0 && sound) {
+          sound.playNitroStart();
+          this._nitroSfxCooldown = 0.5;
+        }
+      }
+    }
+
+    // Transição suave (0..1) para efeito visual de câmera/FOV e linhas de velocidade
+    const targetBlend = this.nitroActive ? 1 : 0;
+    this.nitroBlend = clamp(
+      this.nitroBlend + (targetBlend - this.nitroBlend) * Math.min(1, dt * (this.nitroActive ? 8 : 5)),
+      0,
+      1,
+    );
+
     if (this.raceStarted && !this.isRaceFinished) {
       this.totalRaceTime += dt;
+
+      // Consumo proporcional à velocidade atual (dobra durante o uso do Nitro; parado = 0)
+      if (this.speed > 0 && this.fuel > 0) {
+        const fuelRate = this.nitroActive ? this.fuelConsumptionRate * 2 : this.fuelConsumptionRate;
+        const speedLoad = Math.min(1.4, speedPercent);
+        const burn = fuelRate * (0.15 + 0.85 * speedLoad) * dt;
+        this.fuel = Math.max(0, this.fuel - burn);
+
+        if (this.fuel <= 0 && !this._emptyFuelWarned) {
+          this._emptyFuelWarned = true;
+          this._lowFuelWarned = true;
+          this.nitroActive = false;
+          this._emitEvent('FUEL_EMPTY');
+          if (sound) sound.playFuelEmpty();
+        } else if (this.fuel > 0 && this.fuel < LOW_FUEL_THRESHOLD && !this._lowFuelWarned) {
+          this._lowFuelWarned = true;
+          this._emitEvent('FUEL_LOW', { fuel: this.fuel });
+        }
+      }
     }
 
     // Advance along track
@@ -289,14 +399,33 @@ export class Player {
     // Centrifugal force pushes the car toward the outside of curves
     this.x -= dx * speedPercent * playerSegment.curve * PHYSICS.CENTRIFUGAL;
 
-    // Acceleration / braking / coasting (desacelera até parar no fim da corrida)
+    // Acceleration / braking / coasting (com Nitro +38% e perda de potência em fuel === 0)
+    const effectiveMaxSpeed = this.isOutOfFuel
+      ? PHYSICS.MAX_SPEED * EMPTY_FUEL_SPEED_FACTOR
+      : this.nitroActive
+        ? PHYSICS.MAX_SPEED * NITRO_SPEED_FACTOR
+        : PHYSICS.MAX_SPEED;
+    const effectiveAccel = this.isOutOfFuel
+      ? PHYSICS.ACCEL * EMPTY_FUEL_ACCEL_FACTOR
+      : this.nitroActive
+        ? PHYSICS.ACCEL * NITRO_ACCEL_FACTOR
+        : PHYSICS.ACCEL;
+
     this.isBraking = Boolean(!this.isRaceFinished && input.brake && this.speed > 50);
     if (this.isRaceFinished) {
       this.speed = accelerate(this.speed, PHYSICS.OFF_ROAD_DECEL, dt);
-    } else if (input.accelerate) {
-      this.speed = accelerate(this.speed, PHYSICS.ACCEL, dt);
     } else if (input.brake) {
       this.speed = accelerate(this.speed, PHYSICS.BREAKING, dt);
+    } else if (this.isOutOfFuel && this.speed > effectiveMaxSpeed) {
+      // Sem combustível: perde velocidade suavemente até o limite reduzido (30%)
+      this.speed = Math.max(effectiveMaxSpeed, accelerate(this.speed, PHYSICS.DECEL * 1.45, dt));
+    } else if (this.nitroActive) {
+      this.speed = accelerate(this.speed, effectiveAccel, dt);
+    } else if (this.speed > PHYSICS.MAX_SPEED) {
+      // Retorno suave ao limite normal após soltar o nitro
+      this.speed = Math.max(PHYSICS.MAX_SPEED, accelerate(this.speed, PHYSICS.DECEL * 1.35, dt));
+    } else if (input.accelerate) {
+      this.speed = accelerate(this.speed, effectiveAccel, dt);
     } else {
       this.speed = accelerate(this.speed, PHYSICS.DECEL, dt);
     }
@@ -340,9 +469,30 @@ export class Player {
       }
     }
 
-    // Clamp bounds
+    // Coleta de galões de combustível na pista (checa segmento atual e o próximo para boa resposta em alta velocidade)
+    if (this.raceStarted && !this.isRaceFinished) {
+      const nextSegment = track.segments[(playerSegment.index + 1) % track.segments.length];
+      const candidateSegments = [playerSegment, nextSegment];
+      for (let s = 0; s < candidateSegments.length; s++) {
+        const seg = candidateSegments[s];
+        if (!seg?.pickups?.length) continue;
+        for (let i = 0; i < seg.pickups.length; i++) {
+          const pickup = seg.pickups[i];
+          if (pickup.collected) continue;
+          const pickupW = pickup.source.w * SPRITE_BASE_SCALE;
+          if (overlap(this.x, PLAYER_COLLISION_WIDTH, pickup.offset, pickupW, 1.15)) {
+            this._collectFuelPickup(pickup, sound);
+          }
+        }
+      }
+    }
+
+    // Clamp bounds (permite ultrapassar MAX_SPEED durante o Nitro até +38%)
     this.x = clamp(this.x, -PHYSICS.MAX_LATERAL_X, PHYSICS.MAX_LATERAL_X);
-    this.speed = clamp(this.speed, 0, PHYSICS.MAX_SPEED);
+    const hardSpeedCap = this.isOutOfFuel
+      ? Math.max(this.speed, effectiveMaxSpeed)
+      : PHYSICS.MAX_SPEED * NITRO_SPEED_FACTOR;
+    this.speed = clamp(this.speed, 0, Math.min(hardSpeedCap, Math.max(this.speed, effectiveMaxSpeed)));
 
     // Atualiza marcha (N / 1-5) e RPM dinâmico por marcha
     this.revLevel = 0;
@@ -448,6 +598,9 @@ export class Player {
 
         if (!this.isRaceFinished && this.lap < this.totalLaps) {
           this.lap += 1;
+          if (track.resetPickups) {
+            track.resetPickups();
+          }
           this._grantCheckpoint(LAP_BONUS_SECONDS, 2500, sound);
         }
       } else if (!this.isRaceFinished && (this.speed > 0 || this.currentLapTime > 0)) {
@@ -487,6 +640,20 @@ export class Player {
     }));
   }
 
+  _collectFuelPickup(pickup, sound) {
+    pickup.collected = true;
+    const amount = pickup.source?.fuelAmount || DEFAULT_FUEL_PICKUP_AMOUNT;
+    this.fuel = Math.min(this.maxFuel, this.fuel + amount);
+    if (this.fuel > 0) this._emptyFuelWarned = false;
+    if (this.fuel >= LOW_FUEL_THRESHOLD) this._lowFuelWarned = false;
+
+    this.fuelPickupFlashTimer = 1.25;
+    this.fuelPickupBurst += 1;
+    this.score += 300;
+    this._emitEvent('FUEL_PICKUP', { amount, fuel: this.fuel });
+    if (sound) sound.playFuelPickup();
+  }
+
   _triggerCrash(sound, target = 'rival') {
     if (this.crashTimer <= 0.15) {
       if (sound) sound.playCollision();
@@ -496,6 +663,11 @@ export class Player {
   }
 
   _grantCheckpoint(bonusSeconds, bonusScore, sound) {
+    // Recarrega +1 segmento de Nitro ao passar pelo checkpoint com folga de tempo (> 10s)
+    if (this.timeRemaining > 10 && this.nitro < this.maxNitro) {
+      this.nitro = Math.min(this.maxNitro, this.nitro + NITRO_CHECKPOINT_BONUS);
+      this._emitEvent('NITRO_RECHARGE', { amount: NITRO_CHECKPOINT_BONUS });
+    }
     this.timeRemaining = Math.min(99.9, this.timeRemaining + bonusSeconds);
     this.score += bonusScore;
     this.lastCheckpointBonus = bonusSeconds;

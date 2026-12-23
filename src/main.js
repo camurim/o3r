@@ -149,6 +149,8 @@ async function bootstrap() {
     background.setPalette(track.palette);
     hud.setTrack(track);
     player.reset(track);
+    renderer.resetEffects();
+    hud.resetTelemetry();
   }
 
   /**
@@ -220,7 +222,9 @@ async function bootstrap() {
     );
     hud.setTrack(track);
     player.reset(track);
+    renderer.resetEffects();
     hud.resetPortrait();
+    hud.resetTelemetry();
     input.clearJustPressed();
   }
 

@@ -318,6 +318,27 @@ export const SCENERY_SPRITES = Object.freeze({
       stripe: PALETTE.SUNSET_GOLD,
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Itens Coletáveis / Pickups (public/assets/pickups/)
+  // ---------------------------------------------------------------------------
+  FUEL_CAN: {
+    id: 'FUEL_CAN',
+    category: 'pickup',
+    src: './assets/pickups/fuel_can.png',
+    w: 96,
+    h: 120,
+    collidable: false,
+    pickupType: 'fuel',
+    fuelAmount: 35,
+    placeholder: {
+      kind: 'fuel',
+      body: PALETTE.ARCADE_RED,
+      border: PALETTE.SUNSET_GOLD,
+      accent: PALETTE.WHITE,
+      label: 'FUEL',
+    },
+  },
 });
 
 export const RIVAL_SPRITES = Object.freeze({

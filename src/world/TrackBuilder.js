@@ -110,6 +110,7 @@ export class TrackBuilder {
       },
       curve,
       sprites: [],
+      pickups: [],
       cars: [],
       fog: 1,
       clip: 0,
@@ -123,6 +124,21 @@ export class TrackBuilder {
     if (seg) {
       seg.sprites.push({ source: spriteDef, offset });
     }
+  }
+
+  addPickup(segmentIndex, spriteDef, offset, id) {
+    const seg = this.segments[segmentIndex];
+    if (seg) {
+      const pickup = {
+        id,
+        source: spriteDef,
+        offset,
+        collected: false,
+      };
+      seg.pickups.push(pickup);
+      return pickup;
+    }
+    return null;
   }
 
   addRoad(enter, hold, leave, curve, y) {
@@ -249,8 +265,9 @@ export class TrackBuilder {
       };
     });
 
-    // Popula placas, vegetação, obstáculos e carros rivais (priorizando personagens selecionáveis no grid)
+    // Popula placas, vegetação, obstáculos, galões de combustível e carros rivais
     this._populateScenery(checkpoints);
+    const pickups = this._populateFuelPickups();
     const { cars, racers } = this._populateRivals(
       trackConfig.rivalCount || 28,
       playerCharacterId,
@@ -274,8 +291,14 @@ export class TrackBuilder {
       trackLength,
       totalRaceDistance: trackLength * laps,
       checkpoints,
+      pickups,
       cars,
       racers,
+      resetPickups: () => {
+        for (let i = 0; i < pickups.length; i++) {
+          pickups[i].collected = false;
+        }
+      },
       findSegment: (z) => {
         const count = this.segments.length;
         const rawIndex = Math.floor(z / this.segmentLength);
@@ -290,6 +313,29 @@ export class TrackBuilder {
    */
   buildTestTrack() {
     return this.buildTrack(DEFAULT_TRACK_ID);
+  }
+
+  _populateFuelPickups() {
+    const total = this.segments.length;
+    const pickups = [];
+    if (total < 60) return pickups;
+
+    // Distribui 6 galões de combustível por volta em pontos estratégicos (esquerda, centro e direita)
+    const count = Math.max(4, Math.min(8, Math.round(total / 260)));
+    const lanePattern = [-0.62, 0.58, 0.0, -0.58, 0.62, 0.0];
+    const startMargin = 45;
+    const endMargin = 30;
+    const usableSpan = Math.max(40, total - startMargin - endMargin);
+
+    for (let i = 0; i < count; i++) {
+      const fraction = (i + 0.5) / count;
+      const segIndex = Math.min(total - endMargin, Math.floor(startMargin + usableSpan * fraction));
+      const offset = lanePattern[i % lanePattern.length];
+      const pickup = this.addPickup(segIndex, SCENERY_SPRITES.FUEL_CAN, offset, `fuel_${i + 1}`);
+      if (pickup) pickups.push(pickup);
+    }
+
+    return pickups;
   }
 
   _populateScenery(checkpoints) {
