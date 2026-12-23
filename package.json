@@ -1,0 +1,19 @@
+{
+  "name": "o3r",
+  "version": "0.1.0",
+  "private": true,
+  "description": "O3R - OutOfOffice Racers: pseudo-3D retro arcade racing game",
+  "type": "module",
+  "appId": "dev.carlosamorim.o3r",
+  "scripts": {
+    "dev": "vite",
+    "run": "./scripts/run.sh",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "./scripts/deploy.sh",
+    "undeploy": "./scripts/undeploy.sh"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

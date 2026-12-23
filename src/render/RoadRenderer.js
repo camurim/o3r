@@ -1,0 +1,404 @@
+import { CAMERA_DEPTH, GAME_CONFIG, PLAYER_Z } from '../config/constants.js';
+import { PALETTE, ROAD_COLORS } from '../config/theme.js';
+import { exponentialFog, lerp, percentRemaining, project } from '../engine/math.js';
+
+/**
+ * Pseudo-3D road segment renderer + stylized retro arcade player vehicle.
+ * Implements segment projection, hill clipping (maxy), rumble strips,
+ * dashed lanes, and exponential horizon fog.
+ */
+export class RoadRenderer {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+    this.dustTimer = 0;
+  }
+
+  render(ctx, track, player, background, vehicleBundle = null) {
+    const { width, height } = this;
+    const { ROAD_WIDTH, CAMERA_HEIGHT, DRAW_DISTANCE, FOG_DENSITY, LANES } = GAME_CONFIG;
+
+    const baseSegment = track.findSegment(player.position);
+    const basePercent = percentRemaining(player.position, track.segmentLength);
+
+    const playerSegment = track.findSegment(player.position + PLAYER_Z);
+    const playerPercent = percentRemaining(player.position + PLAYER_Z, track.segmentLength);
+    const playerY = lerp(playerSegment.p1.world.y, playerSegment.p2.world.y, playerPercent);
+
+    // 1. Render multi-layer sunset parallax background
+    ctx.clearRect(0, 0, width, height);
+    background.render(ctx, player, playerY);
+
+    // 2. Project and draw road segments from near to far with hill clipping
+    let maxY = height;
+    let x = 0;
+    let dx = -(baseSegment.curve * basePercent);
+
+    const segmentCount = track.segments.length;
+
+    for (let n = 0; n < DRAW_DISTANCE; n++) {
+      const segment = track.segments[(baseSegment.index + n) % segmentCount];
+      segment.looped = segment.index < baseSegment.index;
+      segment.fog = exponentialFog(n / DRAW_DISTANCE, FOG_DENSITY);
+      segment.clip = maxY;
+
+      const cameraZ = player.position - (segment.looped ? track.trackLength : 0);
+
+      project(
+        segment.p1,
+        player.x * ROAD_WIDTH - x,
+        playerY + CAMERA_HEIGHT,
+        cameraZ,
+        CAMERA_DEPTH,
+        width,
+        height,
+        ROAD_WIDTH,
+      );
+      project(
+        segment.p2,
+        player.x * ROAD_WIDTH - x - dx,
+        playerY + CAMERA_HEIGHT,
+        cameraZ,
+        CAMERA_DEPTH,
+        width,
+        height,
+        ROAD_WIDTH,
+      );
+
+      x += dx;
+      dx += segment.curve;
+
+      if (
+        segment.p1.camera.z <= CAMERA_DEPTH || // Behind camera
+        segment.p2.screen.y >= segment.p1.screen.y || // Back-face cull
+        segment.p2.screen.y >= maxY // Clipped behind a closer hill
+      ) {
+        continue;
+      }
+
+      this.drawSegment(
+        ctx,
+        width,
+        LANES,
+        segment.p1.screen.x,
+        segment.p1.screen.y,
+        segment.p1.screen.w,
+        segment.p2.screen.x,
+        segment.p2.screen.y,
+        segment.p2.screen.w,
+        segment.fog,
+        segment.color,
+      );
+
+      maxY = segment.p1.screen.y;
+    }
+
+    // 3. Draw player vehicle sprite (or procedural fallback if sprites are unavailable)
+    const hillSlope = playerSegment.p2.world.y - playerSegment.p1.world.y;
+    this.drawPlayer(ctx, player, hillSlope, vehicleBundle);
+  }
+
+  drawPolygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.lineTo(x4, y4);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  rumbleWidth(projectedRoadWidth, lanes) {
+    return projectedRoadWidth / Math.max(6, 2 * lanes);
+  }
+
+  laneMarkerWidth(projectedRoadWidth, lanes) {
+    return projectedRoadWidth / Math.max(32, 8 * lanes);
+  }
+
+  drawFog(ctx, x, y, width, height, fog) {
+    if (fog < 1) {
+      ctx.globalAlpha = 1 - fog;
+      ctx.fillStyle = ROAD_COLORS.FOG;
+      ctx.fillRect(x, y, width, height);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  drawSegment(ctx, width, lanes, x1, y1, w1, x2, y2, w2, fog, color) {
+    const r1 = this.rumbleWidth(w1, lanes);
+    const r2 = this.rumbleWidth(w2, lanes);
+    const l1 = this.laneMarkerWidth(w1, lanes);
+    const l2 = this.laneMarkerWidth(w2, lanes);
+
+    // Grass / terrain strip
+    ctx.fillStyle = color.grass;
+    ctx.fillRect(0, y2, width, y1 - y2 + 1);
+
+    // Left & right rumble strips (zebras)
+    this.drawPolygon(ctx, x1 - w1 - r1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - r2, y2, color.rumble);
+    this.drawPolygon(ctx, x1 + w1 + r1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + r2, y2, color.rumble);
+
+    // Main asphalt
+    this.drawPolygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, color.road);
+
+    // Dashed lane markers
+    if (color.lane) {
+      const lanew1 = (w1 * 2) / lanes;
+      const lanew2 = (w2 * 2) / lanes;
+      let lanex1 = x1 - w1 + lanew1;
+      let lanex2 = x2 - w2 + lanew2;
+
+      for (let lane = 1; lane < lanes; lane++, lanex1 += lanew1, lanex2 += lanew2) {
+        this.drawPolygon(
+          ctx,
+          lanex1 - l1 / 2,
+          y1,
+          lanex1 + l1 / 2,
+          y1,
+          lanex2 + l2 / 2,
+          y2,
+          lanex2 - l2 / 2,
+          y2,
+          color.lane,
+        );
+      }
+    }
+
+    // Horizon exponential fog overlay
+    this.drawFog(ctx, 0, y2, width, y1 - y2 + 1, fog);
+  }
+
+  /**
+   * Renderiza o veículo do jogador (Fiat Uno Mean Machine do Dick Bigodista)
+   * inspirado em Render.player de road_racing/common.js, com suporte a:
+   * - 5 níveis de inclinação lateral (straight, midleft, hardleft, midright, hardright)
+   * - Visão _lf_ (padrão) e _lb_ (quebra da quarta parede)
+   * - Trepidação (bounce) proporcional à velocidade, intensificada fora da pista
+   */
+  drawPlayer(ctx, player, hillSlope, vehicleBundle) {
+    const sprite = vehicleBundle ? vehicleBundle.getSprite(player.viewMode, player.turnState) : null;
+
+    if (!sprite) {
+      this.drawFallbackPlayerCar(ctx, player, hillSlope);
+      return;
+    }
+
+    const { width, height } = this;
+    const resolution = height / 480;
+    const speedPct = player.speedPercent;
+
+    // Bounce inspirado em Render.player (road_racing/common.js), mais intenso fora do asfalto
+    const bounceStrength = player.isOffRoad ? 5.0 : 1.5;
+    const randomSign = Math.random() < 0.5 ? -1 : 1;
+    const bounceY = speedPct > 0.01 ? bounceStrength * Math.random() * speedPct * resolution * randomSign : 0;
+    const offRoadShakeX =
+      player.isOffRoad && speedPct > 0.05
+        ? 2.8 * Math.random() * speedPct * resolution * (Math.random() < 0.5 ? -1 : 1)
+        : 0;
+
+    // Ajuste sutil de altura em subidas/descidas e deslocamento lateral ao virar
+    const uphillOffset = hillSlope > 12 ? -6 : hillSlope < -12 ? 4 : 0;
+    const steerShiftX = player.tiltAngle * 14;
+
+    // Escala proporcional à largura da tela (mantém proporção 16:9 do sprite)
+    const destW = Math.round(width * 0.42);
+    const spriteW = sprite.width || sprite.naturalWidth || 16;
+    const spriteH = sprite.height || sprite.naturalHeight || 9;
+    const destH = Math.round(destW * (spriteH / spriteW));
+
+    const centerX = width / 2 + steerShiftX + offRoadShakeX;
+    const bottomY = height - 8 + bounceY + uphillOffset;
+    const destX = Math.round(centerX - destW / 2);
+    const destY = Math.round(bottomY - destH);
+
+    ctx.save();
+
+    // Sombra de contato sob os pneus
+    ctx.fillStyle = 'rgba(10, 4, 24, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(centerX, bottomY - 8, destW * 0.27, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Poeira/faíscas de acostamento quando sai do asfalto
+    if (player.isOffRoad && speedPct > 0.12) {
+      this.dustTimer += 1;
+      ctx.fillStyle = 'rgba(255, 158, 44, 0.42)';
+      for (let side = -1; side <= 1; side += 2) {
+        const jitter = Math.sin(this.dustTimer * 0.7 + side) * 7;
+        ctx.beginPath();
+        ctx.arc(centerX + side * (destW * 0.22), bottomY - 12 + jitter * 0.5, 13 + speedPct * 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Desenho do sprite do Fiat Uno Mean Machine
+    ctx.drawImage(sprite, destX, destY, destW, destH);
+
+    // Glow sutil de luz de freio quando o jogador freia
+    if (player.isBraking) {
+      ctx.globalCompositeOperation = 'screen';
+      const brakeGlow = ctx.createRadialGradient(
+        centerX - destW * 0.22,
+        bottomY - destH * 0.36,
+        2,
+        centerX - destW * 0.22,
+        bottomY - destH * 0.36,
+        36,
+      );
+      brakeGlow.addColorStop(0, 'rgba(255, 45, 70, 0.65)');
+      brakeGlow.addColorStop(1, 'rgba(255, 45, 70, 0)');
+      ctx.fillStyle = brakeGlow;
+      ctx.fillRect(centerX - destW * 0.32, bottomY - destH * 0.48, 80, 80);
+
+      const brakeGlowR = ctx.createRadialGradient(
+        centerX + destW * 0.22,
+        bottomY - destH * 0.36,
+        2,
+        centerX + destW * 0.22,
+        bottomY - destH * 0.36,
+        36,
+      );
+      brakeGlowR.addColorStop(0, 'rgba(255, 45, 70, 0.65)');
+      brakeGlowR.addColorStop(1, 'rgba(255, 45, 70, 0)');
+      ctx.fillStyle = brakeGlowR;
+      ctx.fillRect(centerX + destW * 0.12, bottomY - destH * 0.48, 80, 80);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Fallback vetorial caso os sprites em public/cars/ ainda não tenham carregado ou estejam ausentes.
+   */
+  drawFallbackPlayerCar(ctx, player, hillSlope) {
+    const { width, height } = this;
+    const speedPct = player.speedPercent;
+    const bounceAmp = player.isOffRoad ? 4.5 : 1.8;
+    const bounce = speedPct > 0.02 ? (Math.sin(performance.now() * 0.05) * bounceAmp * speedPct) : 0;
+    const uphillOffset = hillSlope > 12 ? -6 : hillSlope < -12 ? 4 : 0;
+
+    const cx = width / 2;
+    const baseY = height - 42 + bounce + uphillOffset;
+    const steerTilt = player.steer * 0.065;
+    const steerShift = player.steer * 14;
+
+    ctx.save();
+    ctx.translate(cx + steerShift, baseY);
+    ctx.rotate(steerTilt);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(10, 4, 24, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 108, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Off-road dust puffs
+    if (player.isOffRoad && speedPct > 0.15) {
+      this.dustTimer += 1;
+      ctx.fillStyle = 'rgba(255, 158, 44, 0.45)';
+      for (let i = -1; i <= 1; i += 2) {
+        const jitter = Math.sin(this.dustTimer * 0.6 + i) * 6;
+        ctx.beginPath();
+        ctx.arc(i * 78, 2 + jitter * 0.5, 14 + speedPct * 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Rear wide tires
+    ctx.fillStyle = '#0E0A18';
+    this._roundRect(ctx, -96, -34, 34, 42, 6);
+    this._roundRect(ctx, 62, -34, 34, 42, 6);
+
+    // Lower diffuser / bumper
+    ctx.fillStyle = '#1A112E';
+    this._roundRect(ctx, -84, -36, 168, 34, 8);
+
+    // Dual exhaust pipes + Electric Cyan turbo glow at high speed
+    ctx.fillStyle = '#4B3E68';
+    ctx.fillRect(-52, -14, 18, 10);
+    ctx.fillRect(34, -14, 18, 10);
+    if (speedPct > 0.65 && !player.isBraking) {
+      ctx.fillStyle = PALETTE.ELECTRIC_CYAN;
+      const flame = 6 + Math.random() * 10 * speedPct;
+      ctx.fillRect(-49, -12, 12, flame);
+      ctx.fillRect(37, -12, 12, flame);
+    }
+
+    // Main retro chassis (Arcade Red + Sunset Gold stripe)
+    const bodyGrad = ctx.createLinearGradient(0, -82, 0, -24);
+    bodyGrad.addColorStop(0, '#FF4757');
+    bodyGrad.addColorStop(0.5, PALETTE.ARCADE_RED);
+    bodyGrad.addColorStop(1, '#8F1624');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(-88, -26);
+    ctx.lineTo(-76, -64);
+    ctx.lineTo(76, -64);
+    ctx.lineTo(88, -26);
+    ctx.closePath();
+    ctx.fill();
+
+    // Racing center stripe (Sunset Gold)
+    ctx.fillStyle = PALETTE.SUNSET_GOLD;
+    ctx.fillRect(-10, -64, 20, 38);
+
+    // Cabin / cockpit silhouette + Wacky driver helmet
+    ctx.fillStyle = '#1E1436';
+    ctx.beginPath();
+    ctx.moveTo(-54, -64);
+    ctx.lineTo(-40, -96);
+    ctx.lineTo(40, -96);
+    ctx.lineTo(54, -64);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rear windshield neon reflection
+    const glassGrad = ctx.createLinearGradient(0, -94, 0, -66);
+    glassGrad.addColorStop(0, PALETTE.ELECTRIC_CYAN);
+    glassGrad.addColorStop(1, '#2B1B4E');
+    ctx.fillStyle = glassGrad;
+    ctx.beginPath();
+    ctx.moveTo(-44, -68);
+    ctx.lineTo(-34, -90);
+    ctx.lineTo(34, -90);
+    ctx.lineTo(44, -68);
+    ctx.closePath();
+    ctx.fill();
+
+    // Iconic rear wing / spoiler
+    ctx.fillStyle = PALETTE.TWILIGHT_PURPLE;
+    ctx.fillRect(-82, -78, 164, 10);
+    ctx.fillStyle = PALETTE.RETRO_MAGENTA;
+    ctx.fillRect(-84, -81, 168, 4);
+
+    // Tail lights / glowing brake lights
+    const tailColor = player.isBraking ? '#FF3B4E' : '#9E1B2A';
+    ctx.fillStyle = tailColor;
+    if (player.isBraking) {
+      ctx.shadowColor = PALETTE.ARCADE_RED;
+      ctx.shadowBlur = 18;
+    }
+    this._roundRect(ctx, -78, -52, 34, 13, 3);
+    this._roundRect(ctx, 44, -52, 34, 13, 3);
+    ctx.shadowBlur = 0;
+
+    // License plate: "O3R"
+    ctx.fillStyle = PALETTE.SUNSET_GOLD;
+    this._roundRect(ctx, -22, -48, 44, 18, 3);
+    ctx.fillStyle = PALETTE.DEEP_NIGHT;
+    ctx.font = '700 12px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('O3R', 0, -39);
+
+    ctx.restore();
+  }
+
+  _roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  }
+}
