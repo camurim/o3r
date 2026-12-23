@@ -46,17 +46,24 @@ export const CHARACTERS = Object.freeze([
       'Pisei no acelerador achando que era o soneca!',
     ]),
   }),
-  // Placeholder para validação de slots bloqueados na futura tela de seleção
   Object.freeze({
-    id: 'coming_soon_03',
-    name: 'Em breve',
-    carName: 'Veículo secreto',
-    subtitle: 'Novo piloto em desenvolvimento',
-    carSpritePath: null,
-    faceSpritePath: null,
-    available: false,
+    id: 'momo_rocha',
+    name: 'Momó Rocha',
+    carName: 'Momóvel (VW Virtus Conversível)',
+    subtitle: 'Momóvel (VW Virtus Conversível)',
+    carSpritePath: './cars/momo_rocha.png',
+    faceSpritePath: './faces/momo_rocha.png',
+    available: true,
     accentColor: '#FF2E88',
-    quotes: Object.freeze([]),
+    quotes: Object.freeze([
+      'Aguenta firme, que eu vou de ré!',
+      'Meu Momóvel não quebra, só amassa o ego!',
+      'Sai da frente que a diretoria tá me esperando!',
+      'Rocha sólida na pista, chefe!',
+      'Na dúvida, resolve no tacape... e no acelerador!',
+      'Isso aqui é Virtus raiz da Idade da Pedra!',
+      'Bati o ponto com a clava e vim acelerar!',
+    ]),
   }),
 ]);
 

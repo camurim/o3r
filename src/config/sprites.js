@@ -99,6 +99,20 @@ export const WHEEL_OFFSETS = Object.freeze({
       Object.freeze({ x: 0.790, y: 0.818, w: 0.108, h: 0.068 }), // Pneu traseiro direito
     ]),
   }),
+  momo_rocha: Object.freeze({
+    straight: Object.freeze([
+      Object.freeze({ x: 0.112, y: 0.818, w: 0.104, h: 0.088 }), // Pneu traseiro esquerdo (Momóvel)
+      Object.freeze({ x: 0.784, y: 0.818, w: 0.104, h: 0.088 }), // Pneu traseiro direito (Momóvel)
+    ]),
+    left: Object.freeze([
+      Object.freeze({ x: 0.194, y: 0.820, w: 0.082, h: 0.088 }), // Pneu traseiro esquerdo (banda de rodagem)
+      Object.freeze({ x: 0.786, y: 0.815, w: 0.108, h: 0.072 }), // Pneu traseiro direito
+    ]),
+    right: Object.freeze([
+      Object.freeze({ x: 0.104, y: 0.815, w: 0.110, h: 0.072 }), // Pneu traseiro esquerdo
+      Object.freeze({ x: 0.722, y: 0.820, w: 0.082, h: 0.088 }), // Pneu traseiro direito (banda de rodagem)
+    ]),
+  }),
 });
 
 /**

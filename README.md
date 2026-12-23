@@ -67,7 +67,7 @@ o3r/
 | Virar à direita | `D` ou `→` |
 | Provocação (quebra da 4ª parede olhando para trás + balão de fala por 1.5s) | `Q` ou `Espaço` |
 | Reiniciar corrida | `R` |
-| Alternar piloto (`Dick Bigodista` ↔ `Mumú Roncador`) | `C` |
+| Alternar piloto (`Dick Bigodista` → `Mumú Roncador` → `Momó Rocha`) | `C` |
 | Testar expressões do piloto na HUD (debug: `SELECT`, `NEUTRAL`, `ANGRY`, `LAUGH`, `WIN`, `LOSE`) | `1` a `6` |
 
 ## Scripts de Ciclo de Vida
