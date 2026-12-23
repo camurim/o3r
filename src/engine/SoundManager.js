@@ -71,6 +71,20 @@ export class SoundManager {
     this._tone(ctx, 660, ctx.currentTime, 0.05, 'triangle', 0.07);
   }
 
+  playCountdownBeep(isGo = false) {
+    if (this.muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    if (isGo) {
+      this._tone(ctx, 880, now, 0.14, 'square', 0.09);
+      this._tone(ctx, 1318.5, now + 0.07, 0.28, 'square', 0.1);
+    } else {
+      this._tone(ctx, 440, now, 0.16, 'square', 0.08);
+    }
+  }
+
   playCollision() {
     if (this.muted) return;
     const ctx = this._ensureContext();

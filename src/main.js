@@ -5,6 +5,7 @@ import {
 } from './config/characters.js';
 import { GAME_CONFIG } from './config/constants.js';
 import { ALL_TRACK_SPRITES, FACE_STATES } from './config/sprites.js';
+import { DEFAULT_TRACK_ID, getTrackById } from './config/tracks.js';
 import { AssetLoader } from './engine/AssetLoader.js';
 import { GameLoop } from './engine/GameLoop.js';
 import { InputManager } from './engine/InputManager.js';
@@ -17,11 +18,14 @@ import { Player } from './world/Player.js';
 import { TrackBuilder } from './world/TrackBuilder.js';
 import { TrafficManager } from './world/TrafficManager.js';
 
-// Estado global do jogo ('SELECT' -> 'RACING') e do personagem selecionado
+// Estado global do jogo ('SELECT' -> 'COUNTDOWN' -> 'RACING' -> 'FINISHED'), personagem e pista selecionados
 const gameState = {
   screen: 'SELECT',
   selectedCharacterId: DEFAULT_CHARACTER_ID,
+  selectedTrackId: DEFAULT_TRACK_ID,
 };
+
+const COUNTDOWN_GO_FADE_SECONDS = 0.85;
 
 // Atalhos temporários de debug (teclas 1 a 6) para testar todas as expressões da HUD
 const FACE_DEBUG_SLOTS = Object.freeze([
@@ -45,11 +49,14 @@ async function bootstrap() {
   const ctx = canvas.getContext('2d');
   const input = new InputManager();
   const sound = new SoundManager();
-  let track = new TrackBuilder().buildTestTrack();
+  const trackBuilder = new TrackBuilder();
+  const initialTrackConfig = getTrackById(gameState.selectedTrackId);
+  let track = trackBuilder.buildTrack(initialTrackConfig);
   const traffic = new TrafficManager();
   const initialCharacter = getCharacterById(gameState.selectedCharacterId);
   const player = new Player(initialCharacter);
-  const background = new ParallaxBackground(canvas.width, canvas.height);
+  player.reset(track);
+  const background = new ParallaxBackground(canvas.width, canvas.height, track.palette);
   const renderer = new RoadRenderer(canvas.width, canvas.height);
   const hud = new HudController({
     onToggleMute: () => sound.toggleMute(),
@@ -62,12 +69,31 @@ async function bootstrap() {
     },
   });
   hud.setCharacter(initialCharacter);
+  hud.setTrack(track);
   hud.setMutedState(sound.muted);
 
   const assets = new AssetLoader('./cars', './faces');
 
   let vehicleBundle = null;
   let sceneryBundle = null;
+
+  const countdown = {
+    elapsed: 0,
+    lastStep: null,
+    goFadeTimer: 0,
+  };
+
+  /**
+   * Reconstrói a pista e aplica a paleta visual (céu, sol, montanhas, cidade e neblina).
+   */
+  function selectTrack(trackId) {
+    const trackConfig = getTrackById(trackId);
+    gameState.selectedTrackId = trackConfig.id;
+    track = trackBuilder.buildTrack(trackConfig);
+    background.setPalette(track.palette);
+    hud.setTrack(track);
+    player.reset(track);
+  }
 
   /**
    * Atualiza globalmente o personagem ativo: carro na pista, retrato na HUD,
@@ -91,28 +117,45 @@ async function bootstrap() {
     }
   }
 
-  function restartRace() {
-    track = new TrackBuilder().buildTestTrack();
-    player.reset();
+  function resetTrackAndPlayer() {
+    const trackConfig = getTrackById(gameState.selectedTrackId);
+    track = trackBuilder.buildTrack(trackConfig);
+    background.setPalette(track.palette);
+    hud.setTrack(track);
+    player.reset(track);
     hud.resetPortrait();
     input.clearJustPressed();
   }
 
-  async function startRaceWithCharacter(characterId) {
+  function startCountdown() {
+    resetTrackAndPlayer();
+    countdown.elapsed = 0;
+    countdown.lastStep = '3';
+    countdown.goFadeTimer = 0;
+    gameState.screen = 'COUNTDOWN';
+    hud.setCountdown('3');
+    sound.playCountdownBeep(false);
+  }
+
+  function restartRace() {
+    startCountdown();
+  }
+
+  async function startRaceWithCharacter(characterId, trackId = gameState.selectedTrackId) {
+    gameState.selectedTrackId = getTrackById(trackId).id;
     await selectCharacter(characterId, { showSelectExpression: false });
-    restartRace();
-    gameState.screen = 'RACING';
     characterSelect.hide();
-    sound.playCheckpoint();
+    startCountdown();
   }
 
   function openCharacterSelect() {
     gameState.screen = 'SELECT';
-    track = new TrackBuilder().buildTestTrack();
-    player.reset();
-    hud.resetPortrait();
-    input.clearJustPressed();
-    characterSelect.show(gameState.selectedCharacterId);
+    countdown.elapsed = 0;
+    countdown.lastStep = null;
+    countdown.goFadeTimer = 0;
+    hud.hideCountdown();
+    resetTrackAndPlayer();
+    characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId);
     sound.playClick();
   }
 
@@ -130,16 +173,21 @@ async function bootstrap() {
       selectCharacter(characterId, { showSelectExpression: false });
       sound.playClick();
     },
-    onConfirm: (characterId) => {
-      startRaceWithCharacter(characterId);
+    onTrackChange: (trackId) => {
+      selectTrack(trackId);
+      sound.playClick();
+    },
+    onConfirm: (characterId, trackId) => {
+      startRaceWithCharacter(characterId, trackId);
     },
   });
   characterSelect.attach();
-  characterSelect.show(gameState.selectedCharacterId);
+  characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId);
 
   // Expõe helpers globais para testes rápidos e inspeção
   window.O3R_STATE = gameState;
   window.selectCharacter = selectCharacter;
+  window.selectTrack = selectTrack;
   window.openCharacterSelect = openCharacterSelect;
   window.setFaceState = (state, durationMs) =>
     hud.setFaceState(state, durationMs, { force: true });
@@ -163,8 +211,51 @@ async function bootstrap() {
     step: GAME_CONFIG.STEP,
     update: (dt) => {
       if (gameState.screen === 'SELECT') {
-        traffic.update(dt, track, player);
+        traffic.update(dt, track, player, { demo: true });
         player.updateDemo(dt, track);
+        return;
+      }
+
+      if (gameState.screen === 'COUNTDOWN') {
+        const inputState = input.state;
+        traffic.update(dt, track, player, { frozen: true });
+        player.updateCountdown(dt, inputState, sound);
+
+        countdown.elapsed += dt;
+        if (countdown.elapsed >= 3.0) {
+          countdown.lastStep = 'GO';
+          countdown.goFadeTimer = COUNTDOWN_GO_FADE_SECONDS;
+          hud.setCountdown('GO');
+          sound.playCountdownBeep(true);
+          player.raceStarted = true;
+          gameState.screen = 'RACING';
+        } else if (countdown.elapsed >= 2.0 && countdown.lastStep !== '1') {
+          countdown.lastStep = '1';
+          hud.setCountdown('1');
+          sound.playCountdownBeep(false);
+        } else if (countdown.elapsed >= 1.0 && countdown.lastStep !== '2') {
+          countdown.lastStep = '2';
+          hud.setCountdown('2');
+          sound.playCountdownBeep(false);
+        }
+        return;
+      }
+
+      if (countdown.goFadeTimer > 0) {
+        countdown.goFadeTimer = Math.max(0, countdown.goFadeTimer - dt);
+        if (countdown.goFadeTimer === 0) {
+          hud.hideCountdown();
+        }
+      }
+
+      if (gameState.screen === 'FINISHED') {
+        const inputState = input.state;
+        if (inputState.restartTriggered) {
+          restartRace();
+          return;
+        }
+        traffic.update(dt, track, player);
+        player.update(dt, inputState, track, sound);
         return;
       }
 
@@ -180,17 +271,21 @@ async function bootstrap() {
       }
       if (inputState.restartTriggered) {
         restartRace();
-        sound.playClick();
         return;
       }
       traffic.update(dt, track, player);
       player.update(dt, inputState, track, sound);
       hud.handleRaceEvents(player.consumeEvents());
+
+      if (player.isRaceFinished) {
+        gameState.screen = 'FINISHED';
+        hud.hideCountdown();
+      }
     },
     render: (_alpha, fps) => {
       renderer.render(ctx, track, player, background, vehicleBundle, sceneryBundle);
-      if (gameState.screen === 'RACING') {
-        hud.update(player, fps);
+      if (gameState.screen !== 'SELECT') {
+        hud.update(player, fps, track);
       }
     },
   });

@@ -11,8 +11,8 @@ export const CHARACTERS = Object.freeze([
   Object.freeze({
     id: 'dick_bigodista',
     name: 'Dick Bigodista',
-    carName: 'Fiat Uno Mean Machine',
-    subtitle: 'Fiat Uno Mean Machine',
+    carName: 'Uno Máquina do Mal',
+    subtitle: 'Uno Máquina do Mal',
     carSpritePath: './cars/dick_bigodista.png',
     faceSpritePath: './faces/dick_bigodista.png',
     available: true,
@@ -30,8 +30,8 @@ export const CHARACTERS = Object.freeze([
   Object.freeze({
     id: 'mumu_roncador',
     name: 'Mumú Roncador',
-    carName: 'Nissan Versa Conversível',
-    subtitle: 'Nissan Versa Conversível',
+    carName: 'Durepox',
+    subtitle: 'Durepox',
     carSpritePath: './cars/mumu_roncador.png',
     faceSpritePath: './faces/mumu_roncador.png',
     available: true,

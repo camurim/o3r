@@ -1,20 +1,29 @@
 import { GAME_CONFIG } from '../config/constants.js';
 import { PALETTE } from '../config/theme.js';
+import { DEFAULT_TRACK_ID, getTrackById } from '../config/tracks.js';
 
 /**
- * Procedural multi-layer retro sunset parallax renderer.
+ * Procedural multi-layer retro parallax renderer.
  * Pre-renders tileable synthwave mountains and OutOfOffice skyline onto offscreen
- * canvases for crisp 60fps scrolling with curves and hill elevation.
+ * canvases for crisp 60fps scrolling with curves, hill elevation, and per-track palettes.
  */
 export class ParallaxBackground {
-  constructor(width, height) {
+  constructor(width, height, palette = getTrackById(DEFAULT_TRACK_ID).palette) {
     this.width = width;
     this.height = height;
     this.horizonY = Math.round(height * 0.52);
 
     this.stars = this._createStars(55);
-    this.mountainCanvas = this._createMountainLayer(width, Math.round(height * 0.36));
-    this.cityCanvas = this._createCityLayer(width, Math.round(height * 0.28));
+    this.setPalette(palette);
+  }
+
+  /**
+   * Atualiza a paleta de cores do céu, sol, montanhas e skyline para a pista ativa.
+   */
+  setPalette(palette) {
+    this.palette = palette || getTrackById(DEFAULT_TRACK_ID).palette;
+    this.mountainCanvas = this._createMountainLayer(this.width, Math.round(this.height * 0.36));
+    this.cityCanvas = this._createCityLayer(this.width, Math.round(this.height * 0.28));
   }
 
   render(ctx, player, playerY) {
@@ -28,13 +37,14 @@ export class ParallaxBackground {
 
     const horizon = this.horizonY + Math.max(-90, Math.min(90, skyShiftY));
 
-    // 1. Twilight-to-Sunset Sky Gradient
+    // 1. Sky Gradient (per-track palette)
+    const sky = this.palette.sky;
     const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon + 60);
-    skyGrad.addColorStop(0.0, PALETTE.DEEP_NIGHT);
-    skyGrad.addColorStop(0.32, PALETTE.TWILIGHT_PURPLE);
-    skyGrad.addColorStop(0.68, '#7A1C6B');
-    skyGrad.addColorStop(0.88, PALETTE.RETRO_MAGENTA);
-    skyGrad.addColorStop(1.0, PALETTE.SUNSET_GOLD);
+    skyGrad.addColorStop(0.0, sky.top);
+    skyGrad.addColorStop(0.32, sky.upper);
+    skyGrad.addColorStop(0.68, sky.mid);
+    skyGrad.addColorStop(0.88, sky.lower);
+    skyGrad.addColorStop(1.0, sky.horizon);
 
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, width, height);
@@ -69,33 +79,35 @@ export class ParallaxBackground {
   }
 
   _drawRetroSun(ctx, cx, cy, radius) {
+    const sun = this.palette.sun;
+
     // Outer sunset glow
     const glow = ctx.createRadialGradient(cx, cy, radius * 0.4, cx, cy, radius * 2.1);
-    glow.addColorStop(0, 'rgba(255, 158, 44, 0.45)');
-    glow.addColorStop(0.5, 'rgba(255, 46, 136, 0.22)');
+    glow.addColorStop(0, sun.glowInner);
+    glow.addColorStop(0.5, sun.glowMid);
     glow.addColorStop(1, 'rgba(255, 46, 136, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(cx, cy, radius * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sun body with vertical gold-to-magenta gradient and horizontal scanline slices
+    // Sun body with vertical gradient and horizontal scanline slices
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.clip();
 
     const sunGrad = ctx.createLinearGradient(cx, cy - radius, cx, cy + radius);
-    sunGrad.addColorStop(0.0, '#FFF1A8');
-    sunGrad.addColorStop(0.35, PALETTE.SUNSET_GOLD);
-    sunGrad.addColorStop(0.75, PALETTE.RETRO_MAGENTA);
-    sunGrad.addColorStop(1.0, '#8A155E');
+    sunGrad.addColorStop(0.0, sun.top);
+    sunGrad.addColorStop(0.35, sun.mid);
+    sunGrad.addColorStop(0.75, sun.bottom);
+    sunGrad.addColorStop(1.0, sun.deep);
 
     ctx.fillStyle = sunGrad;
     ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 
     // Horizontal synthwave cutouts in lower half of sun
-    ctx.fillStyle = '#6A195E';
+    ctx.fillStyle = sun.slice;
     const sliceCount = 6;
     for (let i = 0; i < sliceCount; i++) {
       const t = i / sliceCount;
@@ -160,10 +172,11 @@ export class ParallaxBackground {
       [1.0, 0.72],
     ];
 
+    const mtn = this.palette.mountains;
     const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, '#4E1868');
-    grad.addColorStop(0.6, '#2F134F');
-    grad.addColorStop(1, '#230F3D');
+    grad.addColorStop(0, mtn.top);
+    grad.addColorStop(0.6, mtn.mid);
+    grad.addColorStop(1, mtn.bottom);
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -175,8 +188,8 @@ export class ParallaxBackground {
     ctx.closePath();
     ctx.fill();
 
-    // Subtle sunset ridge glow along mountain peaks
-    ctx.strokeStyle = 'rgba(255, 46, 136, 0.55)';
+    // Subtle ridge glow along mountain peaks
+    ctx.strokeStyle = mtn.ridge;
     ctx.lineWidth = 2;
     ctx.beginPath();
     points.forEach(([px, py], idx) => {
@@ -202,6 +215,7 @@ export class ParallaxBackground {
       return seed / 4294967296;
     };
 
+    const city = this.palette.city;
     while (x < width) {
       const buildingW = 36 + Math.floor(nextRand() * 58);
       const clampedW = Math.min(buildingW, width - x);
@@ -209,12 +223,12 @@ export class ParallaxBackground {
       const topY = height - buildingH;
 
       // Building silhouette
-      ctx.fillStyle = '#1B0E35';
+      ctx.fillStyle = city.building;
       ctx.fillRect(x, topY, clampedW - 4, buildingH);
 
-      // Neon cyan or magenta rooftop trim on tall towers
+      // Neon rooftop trim on tall towers
       if (buildingH > height * 0.45) {
-        ctx.fillStyle = nextRand() > 0.5 ? PALETTE.ELECTRIC_CYAN : PALETTE.RETRO_MAGENTA;
+        ctx.fillStyle = nextRand() > 0.5 ? city.trimA : city.trimB;
         ctx.fillRect(x, topY, clampedW - 4, 2);
       }
 
@@ -224,7 +238,7 @@ export class ParallaxBackground {
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           if (nextRand() > 0.62) {
-            ctx.fillStyle = nextRand() > 0.28 ? 'rgba(0, 212, 255, 0.55)' : 'rgba(255, 158, 44, 0.75)';
+            ctx.fillStyle = nextRand() > 0.28 ? city.windowA : city.windowB;
             ctx.fillRect(x + 5 + c * 9, topY + 7 + r * 11, 5, 5);
           }
         }
@@ -234,7 +248,7 @@ export class ParallaxBackground {
     }
 
     // Horizon ground strip blend
-    ctx.fillStyle = '#2B1B4E';
+    ctx.fillStyle = city.ground;
     ctx.fillRect(0, height - 10, width, 10);
 
     return canvas;

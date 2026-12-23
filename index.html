@@ -50,8 +50,8 @@
                 <div class="hud-stat">
                   <span class="hud-label">POS</span>
                   <span class="hud-pos-wrap">
-                    <span id="hud-pos" class="hud-value hud-value--gold">12º</span>
-                    <span class="hud-pos-total">/12</span>
+                    <span id="hud-pos" class="hud-value hud-value--gold">10º</span>
+                    <span class="hud-pos-total">/10</span>
                   </span>
                 </div>
                 <div class="hud-divider" aria-hidden="true"></div>
@@ -77,27 +77,49 @@
                 </div>
               </div>
 
-              <!-- Top-Right: Pilot Switch + Mute / Audio Button -->
-              <div class="hud-top-right">
-                <button
-                  id="hud-change-pilot-btn"
-                  class="mute-btn mute-btn--pilot"
-                  type="button"
-                  title="Voltar para a tela de seleção de pilotos"
-                >
-                  <span class="mute-label">PILOTOS</span>
-                </button>
-                <button
-                  id="hud-mute-btn"
-                  class="mute-btn"
-                  type="button"
-                  aria-pressed="false"
-                  title="Ativar ou silenciar áudio"
-                >
-                  <span id="hud-mute-icon" class="mute-icon" aria-hidden="true">🔊</span>
-                  <span id="hud-mute-label" class="mute-label">SFX ON</span>
-                </button>
+              <!-- Top-Right: Pilot Switch + Mute / Audio Button + 2D Minimap -->
+              <div class="hud-top-right-col">
+                <div class="hud-top-right">
+                  <button
+                    id="hud-change-pilot-btn"
+                    class="mute-btn mute-btn--pilot"
+                    type="button"
+                    title="Voltar para a tela de seleção de pilotos e pistas"
+                  >
+                    <span class="mute-label">PILOTOS</span>
+                  </button>
+                  <button
+                    id="hud-mute-btn"
+                    class="mute-btn"
+                    type="button"
+                    aria-pressed="false"
+                    title="Ativar ou silenciar áudio"
+                  >
+                    <span id="hud-mute-icon" class="mute-icon" aria-hidden="true">🔊</span>
+                    <span id="hud-mute-label" class="mute-label">SFX ON</span>
+                  </button>
+                </div>
+
+                <div class="hud-panel hud-panel--minimap" aria-label="Minimapa 2D da pista">
+                  <span class="hud-label minimap-label">MAPA</span>
+                  <canvas
+                    id="hud-minimap-canvas"
+                    class="minimap-canvas"
+                    width="136"
+                    height="100"
+                  ></canvas>
+                </div>
               </div>
+            </div>
+
+            <!-- Classic Top Gear / OutRun Starting Traffic Light ('COUNTDOWN') -->
+            <div id="hud-traffic-light" class="traffic-light" hidden aria-live="assertive">
+              <div class="traffic-light-housing">
+                <span id="tl-bulb-1" class="tl-bulb"></span>
+                <span id="tl-bulb-2" class="tl-bulb"></span>
+                <span id="tl-bulb-3" class="tl-bulb"></span>
+              </div>
+              <div id="tl-label" class="traffic-light-label">3</div>
             </div>
 
             <!-- Comic 4th-Wall Speech Bubble above Dick Bigodista's car -->
@@ -124,6 +146,19 @@
                 </div>
               </div>
 
+              <div class="hud-panel hud-panel--progress" aria-label="Progresso da corrida">
+                <div class="progress-header">
+                  <span class="hud-label">PERCURSO</span>
+                  <span id="hud-progress-pct" class="progress-pct">0%</span>
+                </div>
+                <canvas
+                  id="hud-progress-canvas"
+                  class="progress-canvas"
+                  width="360"
+                  height="26"
+                ></canvas>
+              </div>
+
               <div class="hud-panel hud-panel--tach">
                 <div class="tach-top">
                   <div class="gear-box">
@@ -139,19 +174,23 @@
               </div>
             </div>
 
-            <!-- Race Finish / Time Over Overlay -->
+            <!-- Race Finish ('FINISHED') / Time Over Overlay -->
             <div id="hud-timeover" class="timeover-overlay" hidden>
               <div id="hud-end-card" class="timeover-card">
-                <h2 id="hud-end-title" class="timeover-title">TIME OVER!</h2>
-                <p class="timeover-score">
-                  SCORE FINAL: <span id="hud-final-score">000000</span>
-                </p>
+                <span id="hud-end-badge" class="end-badge">RESULTADO</span>
+                <h2 id="hud-end-title" class="timeover-title">1º LUGAR!</h2>
+                <div class="end-stats-row">
+                  <span class="end-stat">TEMPO: <strong id="hud-final-time">00:00.00</strong></span>
+                  <span class="end-stat-sep">•</span>
+                  <span class="end-stat">SCORE: <strong id="hud-final-score">000000</strong></span>
+                </div>
+                <ol id="hud-standings-list" class="standings-grid" aria-label="Classificação final do 1º ao 10º"></ol>
                 <div class="timeover-actions">
                   <button id="hud-restart-btn" class="restart-btn" type="button">
                     CORRER NOVAMENTE (R)
                   </button>
                   <button id="hud-switch-pilot-btn" class="switch-pilot-btn" type="button">
-                    TROCAR PILOTO
+                    TROCAR PILOTO / PISTA
                   </button>
                 </div>
               </div>
@@ -172,14 +211,21 @@
 
               <div id="select-cards-grid" class="select-cards-grid" role="listbox" aria-label="Pilotos disponíveis"></div>
 
+              <div class="select-track-section">
+                <span class="select-track-label">PISTA</span>
+                <div id="select-tracks-grid" class="select-tracks-grid" role="radiogroup" aria-label="Pistas disponíveis"></div>
+              </div>
+
               <div class="select-footer">
                 <button id="select-start-btn" class="select-start-btn" type="button">
                   INICIAR CORRIDA
                 </button>
                 <p class="select-hint">
-                  <kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd> para alternar
+                  <kbd>←</kbd><kbd>→</kbd> piloto
                   <span class="select-hint-sep">•</span>
-                  <kbd>ENTER</kbd> ou <kbd>ESPAÇO</kbd> para correr
+                  <kbd>↑</kbd><kbd>↓</kbd> pista
+                  <span class="select-hint-sep">•</span>
+                  <kbd>ENTER</kbd> ou <kbd>ESPAÇO</kbd> correr
                 </p>
               </div>
             </div>

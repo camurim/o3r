@@ -8,7 +8,7 @@ const PLAYER_COLLISION_WIDTH = 80 * SPRITE_BASE_SCALE;
 const TAUNT_DURATION_SECONDS = 1.5;
 const INITIAL_TIME_SECONDS = 45.0;
 const LAP_BONUS_SECONDS = 15;
-const TOTAL_RACERS = 12;
+const TOTAL_RACERS = 10;
 const TOTAL_LAPS = 2;
 
 const STEER_RAMP_RATE = 3.2;
@@ -50,18 +50,19 @@ export class Player {
   setCharacter(character) {
     const resolved = character || getCharacterById(DEFAULT_CHARACTER_ID);
     this.characterId = resolved.id;
+    this.characterName = resolved.name;
     this.quotes = resolved.quotes?.length ? resolved.quotes : DICK_BIGODISTA_QUOTES;
     this._lastQuoteIndex = -1;
   }
 
-  reset() {
+  reset(trackConfig = null) {
     this.position = 0; // Camera Z along track
     this.x = 0; // Lateral offset (-1..1 is on-road)
     this.speed = 0;
     this.steer = 0; // Continuous steering intensity (-1..1)
     this.tiltAngle = 0; // Combined steer + curve tilt (-1..1)
     this.turnState = 'straight'; // left | straight | right
-    this.tauntTimer = 0; // > 0 means Dick Bigodista is looking back (4th-wall break)
+    this.tauntTimer = 0; // > 0 means pilot is looking back (4th-wall break)
     this.tauntQuote = '';
     this.isBraking = false;
     this.isOffRoad = false;
@@ -72,13 +73,14 @@ export class Player {
     this.mountainOffset = 0;
     this.cityOffset = 0;
 
-    // Gearbox
+    // Gearbox & Revving em ponto morto no grid
     this.gear = 'N';
     this.gearRpm = 0;
+    this.revLevel = 0;
 
     // OutRun Countdown, Checkpoints & Fim de Corrida
     this.raceStarted = false;
-    this.timeRemaining = INITIAL_TIME_SECONDS;
+    this.timeRemaining = trackConfig?.initialTime || INITIAL_TIME_SECONDS;
     this.isTimeOver = false;
     this.raceResult = null; // null | 'WIN' | 'LOSE'
     this.checkpointFlashTimer = 0;
@@ -93,11 +95,14 @@ export class Player {
     this._positionPenalty = 0;
     this._events = [];
 
-    // Lap tracking
+    // Lap & Total Race tracking
     this.lap = 1;
-    this.totalLaps = TOTAL_LAPS;
+    this.totalLaps = trackConfig?.laps || TOTAL_LAPS;
+    this.totalRaceDistance = trackConfig?.totalRaceDistance || 0;
+    this.totalRaceTime = 0;
     this.currentLapTime = 0;
     this.lastLapTime = null;
+    this.finalStandings = null;
   }
 
   get speedPercent() {
@@ -167,6 +172,34 @@ export class Player {
     this.cityOffset = wrap(this.cityOffset, GAME_CONFIG.PARALLAX.CITY_SPEED * curveDelta, 1);
   }
 
+  /**
+   * Atualiza o veículo parado no grid durante o 'COUNTDOWN': permite acelerar em
+   * ponto morto (subindo o conta-giros/LEDs e gerando trepidação/fumaça nos pneus)
+   * sem sair do lugar até o sinal verde.
+   */
+  updateCountdown(dt, input, sound = null) {
+    this.speed = 0;
+    this.gear = 'N';
+    this.isBraking = Boolean(input.brake);
+    this.isOffRoad = false;
+
+    if (input.tauntTriggered) {
+      this.triggerTaunt(TAUNT_DURATION_SECONDS, sound);
+    } else if (this.tauntTimer > 0) {
+      this.tauntTimer = Math.max(0, this.tauntTimer - dt);
+    }
+
+    if (input.accelerate) {
+      this.revLevel = clamp(this.revLevel + dt * 2.8, 0, 1);
+      // Pequena oscilação no corte de giro próximo do máximo
+      const limiterJitter = this.revLevel > 0.88 ? Math.sin(performance.now() * 0.045) * 0.06 : 0;
+      this.gearRpm = clamp(this.revLevel + limiterJitter, 0, 1);
+    } else {
+      this.revLevel = clamp(this.revLevel - dt * 2.4, 0, 1);
+      this.gearRpm = this.revLevel;
+    }
+  }
+
   update(dt, input, track, sound = null) {
     if (input.restartTriggered) {
       this.reset();
@@ -213,9 +246,18 @@ export class Player {
       if (this.timeRemaining <= 0) {
         this.isTimeOver = true;
         this.raceResult = 'LOSE';
-        this._emitEvent('LOSE', { reason: 'TIME_OVER', position: this.racePosition });
+        this.finalStandings = this._buildStandings(track);
+        this._emitEvent('LOSE', {
+          reason: 'TIME_OVER',
+          position: this.racePosition,
+          standings: this.finalStandings,
+        });
         if (sound) sound.playTimeOver();
       }
+    }
+
+    if (this.raceStarted && !this.isRaceFinished) {
+      this.totalRaceTime += dt;
     }
 
     // Advance along track
@@ -302,6 +344,7 @@ export class Player {
     this.speed = clamp(this.speed, 0, PHYSICS.MAX_SPEED);
 
     // Atualiza marcha (N / 1-5) e RPM dinâmico por marcha
+    this.revLevel = 0;
     this._updateGearbox();
 
     const prevPlayerZ = wrap(startPosition, PLAYER_Z, track.trackLength);
@@ -330,16 +373,19 @@ export class Player {
         this.score += Math.round(stepDistance * 0.045 * (1 + speedPercent));
       }
 
-      if (overtookRival) {
-        this._positionPenalty = Math.max(0, this._positionPenalty - 1);
-      } else if (overtakenByRival) {
-        this._positionPenalty = Math.min(3, this._positionPenalty + 1);
-      }
-
       const prevRacePos = this.racePosition;
-      const progressRatio = clamp(this.totalDistance / (track.trackLength * 0.94), 0, 1);
-      const basePosition = Math.max(1, Math.round(TOTAL_RACERS - progressRatio * (TOTAL_RACERS - 1)));
-      this.racePosition = clamp(basePosition + this._positionPenalty, 1, TOTAL_RACERS);
+      if (track.racers?.length) {
+        let aheadCount = 0;
+        for (let i = 0; i < track.racers.length; i++) {
+          if ((track.racers[i].totalDistance || 0) > this.totalDistance) {
+            aheadCount += 1;
+          }
+        }
+        this.racePosition = clamp(aheadCount + 1, 1, TOTAL_RACERS);
+      } else {
+        const progressRatio = clamp(this.totalDistance / Math.max(1, track.totalRaceDistance), 0, 1);
+        this.racePosition = clamp(Math.max(1, Math.round(TOTAL_RACERS - progressRatio * (TOTAL_RACERS - 1))), 1, TOTAL_RACERS);
+      }
 
       if (this.racePosition < prevRacePos || overtookRival) {
         this._emitEvent('OVERTAKE', { position: this.racePosition });
@@ -368,7 +414,27 @@ export class Player {
       }
     }
 
-    // Lap timer + condição de vitória / derrota ao cruzar a linha de chegada
+    // Condição definitiva de fim de corrida ao atingir 100% do percurso (linha de chegada)
+    const targetRaceDist = track.totalRaceDistance || track.trackLength * this.totalLaps;
+    if (this.raceStarted && !this.isRaceFinished && this.totalDistance >= targetRaceDist) {
+      const isPodium = this.racePosition <= 3;
+      this.raceResult = isPodium ? 'WIN' : 'LOSE';
+      if (isPodium) {
+        this.score += (4 - this.racePosition) * 2000;
+      }
+      this.finalStandings = this._buildStandings(track);
+      this._emitEvent(this.raceResult, {
+        reason: isPodium ? 'PODIUM' : 'OUT_OF_PODIUM',
+        position: this.racePosition,
+        standings: this.finalStandings,
+      });
+      if (sound) {
+        if (isPodium) sound.playCheckpoint();
+        else sound.playTimeOver();
+      }
+    }
+
+    // Lap timer + bônus de tempo ao completar volta intermediária
     if (this.position > PLAYER_Z) {
       if (this.currentLapTime > 0 && startPosition < PLAYER_Z) {
         this.lastLapTime = this.currentLapTime;
@@ -379,25 +445,44 @@ export class Player {
           this._saveBestLap(this.bestLapTime);
         }
 
-        if (!this.isRaceFinished) {
-          if (this.racePosition === 1) {
-            this.raceResult = 'WIN';
-            this.score += 5000;
-            this._emitEvent('WIN', { position: 1 });
-            if (sound) sound.playCheckpoint();
-          } else if (this.lap >= TOTAL_LAPS) {
-            this.raceResult = 'LOSE';
-            this._emitEvent('LOSE', { reason: 'POSITION', position: this.racePosition });
-            if (sound) sound.playTimeOver();
-          } else {
-            this.lap += 1;
-            this._grantCheckpoint(LAP_BONUS_SECONDS, 2500, sound);
-          }
+        if (!this.isRaceFinished && this.lap < this.totalLaps) {
+          this.lap += 1;
+          this._grantCheckpoint(LAP_BONUS_SECONDS, 2500, sound);
         }
       } else if (!this.isRaceFinished && (this.speed > 0 || this.currentLapTime > 0)) {
         this.currentLapTime += dt;
       }
     }
+  }
+
+  _buildStandings(track) {
+    const targetDist = track.totalRaceDistance || track.trackLength * this.totalLaps;
+    const entries = [
+      {
+        name: this.characterName || 'VOCÊ',
+        isPlayer: true,
+        distance: this.totalDistance,
+        progress: clamp(this.totalDistance / Math.max(1, targetDist), 0, 1),
+      },
+    ];
+
+    if (track.racers?.length) {
+      for (let i = 0; i < track.racers.length; i++) {
+        const r = track.racers[i];
+        entries.push({
+          name: r.name || `RIVAL ${i + 1}`,
+          isPlayer: false,
+          distance: r.totalDistance || 0,
+          progress: clamp((r.totalDistance || 0) / Math.max(1, targetDist), 0, 1),
+        });
+      }
+    }
+
+    entries.sort((a, b) => b.distance - a.distance);
+    return entries.map((item, idx) => ({
+      position: idx + 1,
+      ...item,
+    }));
   }
 
   _triggerCrash(sound, target = 'rival') {

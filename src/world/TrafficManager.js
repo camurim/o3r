@@ -9,14 +9,39 @@ const PLAYER_COLLISION_WIDTH = 80 * SPRITE_BASE_SCALE;
  * inspirado em updateCars/updateCarOffset de road_racing/index.html.
  */
 export class TrafficManager {
-  update(dt, track, player) {
+  update(dt, track, player, { frozen = false, demo = false } = {}) {
     const cars = track.cars;
     if (!cars || cars.length === 0) return;
+
+    // Durante o semáforo ('COUNTDOWN'), todos os rivais permanecem parados no grid
+    if (frozen) {
+      for (let i = 0; i < cars.length; i++) {
+        cars[i].speed = 0;
+        cars[i].launchElapsed = 0;
+      }
+      return;
+    }
 
     const playerSegment = track.findSegment(player.position + PLAYER_Z);
 
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
+      const targetSpeed = car.targetSpeed ?? car.speed;
+
+      if (demo) {
+        car.speed = targetSpeed;
+      } else {
+        // Largada com tempo de reação individual (0.0s a 0.4s) após sinal verde
+        car.launchElapsed = (car.launchElapsed || 0) + dt;
+        if (car.launchElapsed < (car.reactionDelay || 0)) {
+          car.speed = 0;
+          continue;
+        }
+        if (car.speed < targetSpeed) {
+          car.speed = Math.min(targetSpeed, car.speed + targetSpeed * 1.45 * dt);
+        }
+      }
+
       const oldSegment = track.findSegment(car.z);
 
       car.offset = clamp(
@@ -24,7 +49,11 @@ export class TrafficManager {
         -0.82,
         0.82,
       );
-      car.z = wrap(car.z, dt * car.speed, track.trackLength);
+      const stepDist = dt * car.speed;
+      car.z = wrap(car.z, stepDist, track.trackLength);
+      if (!demo) {
+        car.totalDistance = (car.totalDistance || 0) + stepDist;
+      }
       car.percent = percentRemaining(car.z, track.segmentLength);
 
       const newSegment = track.findSegment(car.z);

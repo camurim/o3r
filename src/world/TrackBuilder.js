@@ -1,6 +1,7 @@
 import { GAME_CONFIG, MAX_SPEED, PLAYER_Z } from '../config/constants.js';
 import { SCENERY_SPRITES, SPRITE_GROUPS } from '../config/sprites.js';
 import { ROAD_COLORS } from '../config/theme.js';
+import { DEFAULT_TRACK_ID, getTrackById } from '../config/tracks.js';
 import { easeIn, easeInOut, randomChoice, randomInt } from '../engine/math.js';
 
 export const ROAD_PRESETS = Object.freeze({
@@ -18,6 +19,7 @@ export class TrackBuilder {
   constructor(segmentLength = GAME_CONFIG.SEGMENT_LENGTH, rumbleLength = GAME_CONFIG.RUMBLE_LENGTH) {
     this.segmentLength = segmentLength;
     this.rumbleLength = rumbleLength;
+    this.roadColors = ROAD_COLORS;
     this.segments = [];
   }
 
@@ -45,7 +47,7 @@ export class TrackBuilder {
       fog: 1,
       clip: 0,
       looped: false,
-      color: Math.floor(n / this.rumbleLength) % 2 ? ROAD_COLORS.DARK : ROAD_COLORS.LIGHT,
+      color: Math.floor(n / this.rumbleLength) % 2 ? this.roadColors.DARK : this.roadColors.LIGHT,
     });
   }
 
@@ -119,47 +121,32 @@ export class TrackBuilder {
   }
 
   /**
-   * Builds the default O3R sunset test circuit.
+   * Constrói uma pista a partir do registro em src/config/tracks.js (id ou objeto de pista).
+   *
+   * @param {string | object} [trackOrId=DEFAULT_TRACK_ID]
    */
-  buildTestTrack() {
-    const { LENGTH, CURVE, HILL } = ROAD_PRESETS;
+  buildTrack(trackOrId = DEFAULT_TRACK_ID) {
+    const trackConfig =
+      trackOrId && typeof trackOrId === 'object' ? trackOrId : getTrackById(trackOrId);
+    const roadPalette = trackConfig.palette?.road || ROAD_COLORS;
+
+    this.roadColors = roadPalette;
     this.segments = [];
 
-    // 1. Opening straight & gentle sunset warm-up
-    this.addStraight(LENGTH.SHORT);
-    this.addCurve(LENGTH.MEDIUM, CURVE.EASY, HILL.NONE);
-    this.addLowRollingHills();
-
-    // 2. Flowing S-curves with elevation
-    this.addSCurves();
-
-    // 3. Sharp arcade hairpin right with climb
-    this.addCurve(LENGTH.MEDIUM, CURVE.HARD, HILL.LOW);
-    this.addStraight(LENGTH.SHORT);
-
-    // 4. Roller-coaster bumps & steep sunset hill
-    this.addBumps();
-    this.addHill(LENGTH.MEDIUM, HILL.HIGH);
-
-    // 5. Fast sweeping left & sharp chicane
-    this.addCurve(LENGTH.LONG, -CURVE.MEDIUM, -HILL.LOW);
-    this.addCurve(LENGTH.SHORT, CURVE.HARD, HILL.LOW);
-    this.addCurve(LENGTH.SHORT, -CURVE.HARD, -HILL.LOW);
-
-    // 6. Final straight & seamless downhill back to start/finish
-    this.addStraight(LENGTH.MEDIUM);
-    this.addDownhillToEnd(140);
+    if (typeof trackConfig.segmentsBuilder === 'function') {
+      trackConfig.segmentsBuilder(this, ROAD_PRESETS);
+    }
 
     const trackLength = this.segments.length * this.segmentLength;
 
     // Mark start and finish lines
     const startIdx = Math.floor(PLAYER_Z / this.segmentLength) % this.segments.length;
-    if (this.segments[startIdx + 2]) this.segments[startIdx + 2].color = ROAD_COLORS.START;
-    if (this.segments[startIdx + 3]) this.segments[startIdx + 3].color = ROAD_COLORS.START;
+    if (this.segments[startIdx + 2]) this.segments[startIdx + 2].color = roadPalette.START;
+    if (this.segments[startIdx + 3]) this.segments[startIdx + 3].color = roadPalette.START;
 
     for (let n = 0; n < this.rumbleLength; n++) {
       const idx = this.segments.length - 1 - n;
-      if (this.segments[idx]) this.segments[idx].color = ROAD_COLORS.FINISH;
+      if (this.segments[idx]) this.segments[idx].color = roadPalette.FINISH;
     }
 
     // Marca 3 checkpoints intermediários estilo OutRun ao longo do circuito (25%, 50%, 75%)
@@ -168,7 +155,7 @@ export class TrackBuilder {
       const segIndex = Math.floor(this.segments.length * fraction);
       for (let offset = 0; offset < 2; offset++) {
         if (this.segments[segIndex + offset]) {
-          this.segments[segIndex + offset].color = ROAD_COLORS.CHECKPOINT;
+          this.segments[segIndex + offset].color = roadPalette.CHECKPOINT;
         }
       }
       return {
@@ -179,16 +166,25 @@ export class TrackBuilder {
       };
     });
 
-    // Popula placas, vegetação, obstáculos e carros rivais lentos
+    // Popula placas, vegetação, obstáculos e carros rivais (grid de 10 + tráfego)
     this._populateScenery(checkpoints);
-    const cars = this._populateRivals(28);
+    const { cars, racers } = this._populateRivals(trackConfig.rivalCount || 28);
+    const laps = trackConfig.laps || 2;
 
     return {
+      id: trackConfig.id,
+      name: trackConfig.name,
+      difficulty: trackConfig.difficulty,
+      laps,
+      initialTime: trackConfig.initialTime || 45,
+      palette: trackConfig.palette,
       segments: this.segments,
       segmentLength: this.segmentLength,
       trackLength,
+      totalRaceDistance: trackLength * laps,
       checkpoints,
       cars,
+      racers,
       findSegment: (z) => {
         const count = this.segments.length;
         const rawIndex = Math.floor(z / this.segmentLength);
@@ -196,6 +192,13 @@ export class TrackBuilder {
         return this.segments[wrappedIndex];
       },
     };
+  }
+
+  /**
+   * Alias de compatibilidade que constrói a pista padrão.
+   */
+  buildTestTrack() {
+    return this.buildTrack(DEFAULT_TRACK_ID);
   }
 
   _populateScenery(checkpoints) {
@@ -242,31 +245,84 @@ export class TrackBuilder {
 
   _populateRivals(count) {
     const cars = [];
+    const racers = [];
     const total = this.segments.length;
     const { RIVALS } = SPRITE_GROUPS;
+    const startIdx = Math.floor(PLAYER_Z / this.segmentLength) % total;
 
-    for (let i = 0; i < count; i++) {
-      // Espalha rivais evitando os primeiros 25 segmentos para largada limpa
-      const segIndex = 25 + Math.floor(((total - 40) / count) * i) + randomInt(-4, 4);
-      const clampedSeg = Math.max(20, Math.min(total - 10, segIndex));
-      const z = clampedSeg * this.segmentLength;
-      const sprite = randomChoice(RIVALS);
-      const offset = randomChoice([-0.68, 0, 0.68]) + (Math.random() * 0.14 - 0.07);
-      const speed = MAX_SPEED * (sprite.speedFactor + Math.random() * 0.12);
+    const RIVAL_NAMES = [
+      'CEO DO CAFÉ',
+      'TECH LEAD TURBO',
+      'SCRUM MASTER',
+      'DIRETOR DE RH',
+      'DEV FULLSTACK',
+      'GERENTE DE TI',
+      'ANALISTA SÊNIOR',
+      'SUPORTE N3',
+      'ESTAGIÁRIO FLASH',
+    ];
+
+    // Primeiros 9 rivais formam o grid oficial de 10 pilotos (junto com o jogador)
+    const gridCount = Math.min(9, count);
+    for (let i = 0; i < gridCount; i++) {
+      const aheadSegments = 5 + i * 3;
+      const segIndex = (startIdx + aheadSegments) % total;
+      const z = segIndex * this.segmentLength;
+      const sprite = RIVALS[i % RIVALS.length];
+      const laneOffset = i % 2 === 0 ? -0.52 : 0.52;
+      // Ritmos escalonados do 9º ao 1º colocado no grid para disputa competitiva
+      const paceFactor = 0.52 + (i / Math.max(1, gridCount - 1)) * 0.30;
+      const targetSpeed = MAX_SPEED * paceFactor;
 
       const car = {
         id: i + 1,
-        offset,
+        name: RIVAL_NAMES[i % RIVAL_NAMES.length],
+        isRacer: true,
+        offset: laneOffset,
         z,
+        totalDistance: aheadSegments * this.segmentLength,
         percent: 0,
         sprite,
-        speed,
+        speed: 0,
+        targetSpeed,
+        reactionDelay: Math.random() * 0.4,
+        launchElapsed: 0,
+      };
+
+      this.segments[segIndex].cars.push(car);
+      cars.push(car);
+      racers.push(car);
+    }
+
+    // Demais carros atuam como tráfego extra distribuído ao longo do circuito
+    const remaining = count - gridCount;
+    for (let i = 0; i < remaining; i++) {
+      const segIndex = 45 + Math.floor(((total - 60) / Math.max(1, remaining)) * i) + randomInt(-4, 4);
+      const clampedSeg = Math.max(40, Math.min(total - 10, segIndex));
+      const z = clampedSeg * this.segmentLength;
+      const sprite = randomChoice(RIVALS);
+      const offset = randomChoice([-0.68, 0, 0.68]) + (Math.random() * 0.14 - 0.07);
+      const targetSpeed = MAX_SPEED * (sprite.speedFactor + Math.random() * 0.12);
+
+      const car = {
+        id: gridCount + i + 1,
+        name: `TRÁFEGO ${i + 1}`,
+        isRacer: false,
+        offset,
+        z,
+        totalDistance: clampedSeg * this.segmentLength,
+        percent: 0,
+        sprite,
+        speed: 0,
+        targetSpeed,
+        reactionDelay: Math.random() * 0.4,
+        launchElapsed: 0,
       };
 
       this.segments[clampedSeg].cars.push(car);
       cars.push(car);
     }
 
-    return cars;
+    return { cars, racers };
   }
 }

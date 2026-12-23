@@ -107,6 +107,7 @@ export class RoadRenderer {
         segment.p2.screen.w,
         segment.fog,
         segment.color,
+        track.palette?.fog || ROAD_COLORS.FOG,
       );
 
       maxY = segment.p1.screen.y;
@@ -193,16 +194,16 @@ export class RoadRenderer {
     return projectedRoadWidth / Math.max(32, 8 * lanes);
   }
 
-  drawFog(ctx, x, y, width, height, fog) {
+  drawFog(ctx, x, y, width, height, fog, fogColor = ROAD_COLORS.FOG) {
     if (fog < 1) {
       ctx.globalAlpha = 1 - fog;
-      ctx.fillStyle = ROAD_COLORS.FOG;
+      ctx.fillStyle = fogColor;
       ctx.fillRect(x, y, width, height);
       ctx.globalAlpha = 1;
     }
   }
 
-  drawSegment(ctx, width, lanes, x1, y1, w1, x2, y2, w2, fog, color) {
+  drawSegment(ctx, width, lanes, x1, y1, w1, x2, y2, w2, fog, color, fogColor = ROAD_COLORS.FOG) {
     const r1 = this.rumbleWidth(w1, lanes);
     const r2 = this.rumbleWidth(w2, lanes);
     const l1 = this.laneMarkerWidth(w1, lanes);
@@ -243,7 +244,7 @@ export class RoadRenderer {
     }
 
     // Horizon exponential fog overlay
-    this.drawFog(ctx, 0, y2, width, y1 - y2 + 1, fog);
+    this.drawFog(ctx, 0, y2, width, y1 - y2 + 1, fog, fogColor);
   }
 
   /**
@@ -269,14 +270,17 @@ export class RoadRenderer {
     const { width, height } = this;
     const resolution = height / 480;
     const speedPct = player.speedPercent;
+    const revPct = player.revLevel || 0;
+    const vibrationPct = Math.max(speedPct, revPct * 0.65);
 
     // Atualiza acumulador de rolagem das ranhuras proporcional à velocidade
     this.wheelScrollOffset = (this.wheelScrollOffset + speedPct * dt * TREAD_SCROLL_SPEED) % 1;
 
-    // Bounce inspirado em Render.player (road_racing/common.js), mais intenso fora do asfalto
-    const bounceStrength = player.isOffRoad ? 5.0 : 1.5;
+    // Bounce inspirado em Render.player (road_racing/common.js), também ativo ao acelerar em ponto morto
+    const bounceStrength = player.isOffRoad ? 5.0 : revPct > 0.05 && speedPct < 0.01 ? 2.4 : 1.5;
     const randomSign = Math.random() < 0.5 ? -1 : 1;
-    const bounceY = speedPct > 0.01 ? bounceStrength * Math.random() * speedPct * resolution * randomSign : 0;
+    const bounceY =
+      vibrationPct > 0.01 ? bounceStrength * Math.random() * vibrationPct * resolution * randomSign : 0;
     const offRoadShakeX =
       player.isOffRoad && speedPct > 0.05
         ? 2.8 * Math.random() * speedPct * resolution * (Math.random() < 0.5 ? -1 : 1)
@@ -410,17 +414,21 @@ export class RoadRenderer {
    */
   _updateAndDrawTireParticles(ctx, dt, player, wheels, destX, destY, destW, destH, groundY) {
     const speedPct = player.speedPercent;
+    const revPct = player.revLevel || 0;
+    const isRevving = revPct > 0.15 && speedPct < 0.02;
     const isTurning = player.turnState !== 'straight';
 
-    // Emite novas partículas proporcionalmente à velocidade (mais densas em curva ou off-road)
-    if (speedPct > 0.08 && wheels.length > 0) {
-      let emitRate = speedPct * 22; // partículas/seg em reta no asfalto
+    // Emite novas partículas proporcionalmente à velocidade (ou ao acelerar em ponto morto no grid)
+    if ((speedPct > 0.08 || isRevving) && wheels.length > 0) {
+      let emitRate = isRevving ? revPct * 26 : speedPct * 22; // partículas/seg em reta no asfalto
       if (isTurning) emitRate *= 1.85;
       if (player.isOffRoad) emitRate *= 2.4;
 
       this._particleEmitCarry += emitRate * dt;
       const toSpawn = Math.floor(this._particleEmitCarry);
       this._particleEmitCarry -= toSpawn;
+
+      const intensity = isRevving ? revPct : speedPct;
 
       for (let n = 0; n < toSpawn; n++) {
         if (this.tireParticles.length >= MAX_TIRE_PARTICLES) {
@@ -430,21 +438,21 @@ export class RoadRenderer {
         const wheel = wheels[n % wheels.length];
         const baseX = destX + (wheel.x + wheel.w * 0.5) * destW + (Math.random() - 0.5) * (wheel.w * destW * 0.7);
         const baseY = Math.min(groundY - 2, destY + (wheel.y + wheel.h) * destH);
-        const turnDrift = -player.tiltAngle * (45 + speedPct * 70);
+        const turnDrift = isRevving ? 0 : -player.tiltAngle * (45 + speedPct * 70);
         const maxLife = player.isOffRoad ? 0.36 + Math.random() * 0.22 : 0.24 + Math.random() * 0.16;
 
         this.tireParticles.push({
           x: baseX,
           y: baseY,
           vx: turnDrift + (Math.random() - 0.5) * 44,
-          vy: 14 + speedPct * 32 + Math.random() * 18,
-          w: (player.isOffRoad ? 10 : 7) + Math.random() * 8 * speedPct,
+          vy: (isRevving ? 6 : 14) + intensity * 26 + Math.random() * 14,
+          w: (player.isOffRoad ? 10 : 7) + Math.random() * 8 * intensity,
           h: (player.isOffRoad ? 5 : 3) + Math.random() * 3,
-          grow: player.isOffRoad ? 24 : 14,
+          grow: player.isOffRoad ? 24 : 16,
           life: maxLife,
           maxLife,
           offRoad: player.isOffRoad,
-          baseAlpha: player.isOffRoad ? 0.48 : isTurning ? 0.34 : 0.24,
+          baseAlpha: player.isOffRoad ? 0.48 : isRevving ? 0.34 : isTurning ? 0.34 : 0.24,
         });
       }
     }

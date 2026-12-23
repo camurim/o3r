@@ -4,29 +4,35 @@ import {
   getAvailableCharacters,
   renderCharacterSelectFrame,
 } from '../config/characters.js';
+import { DEFAULT_TRACK_ID, TRACKS } from '../config/tracks.js';
 
 /**
- * CharacterSelectController — Gerencia a Tela de Seleção de Personagens ('SELECT'),
- * renderizando cards com retrato SELECT ([0, 0]) e prévia do carro ([0, 0]),
- * com navegação completa por mouse e teclado (Setas/A/D + Enter/Espaço).
+ * CharacterSelectController — Gerencia a Tela de Seleção ('SELECT'),
+ * renderizando cards de pilotos (retrato [0, 0] + carro [0, 0]) e o seletor
+ * de pistas, com navegação por mouse e teclado (Setas/WASD + Enter/Espaço).
  */
 export class CharacterSelectController {
-  constructor({ onSelectChange, onConfirm } = {}) {
+  constructor({ onSelectChange, onTrackChange, onConfirm } = {}) {
     this.cabinetFrame = document.getElementById('cabinet-frame');
     this.overlay = document.getElementById('character-select-screen');
     this.grid = document.getElementById('select-cards-grid');
+    this.tracksGrid = document.getElementById('select-tracks-grid');
     this.startBtn = document.getElementById('select-start-btn');
 
     this.onSelectChange = onSelectChange;
+    this.onTrackChange = onTrackChange;
     this.onConfirm = onConfirm;
 
     this.availableCharacters = getAvailableCharacters();
     this.selectedId = DEFAULT_CHARACTER_ID;
+    this.selectedTrackId = DEFAULT_TRACK_ID;
     this.isOpen = true;
     this._cards = new Map();
+    this._trackButtons = new Map();
     this._onKeyDown = this._onKeyDown.bind(this);
 
     this._buildCards();
+    this._buildTrackSelector();
 
     if (this.startBtn) {
       this.startBtn.addEventListener('click', () => {
@@ -43,10 +49,13 @@ export class CharacterSelectController {
     window.removeEventListener('keydown', this._onKeyDown);
   }
 
-  show(initialCharacterId = this.selectedId) {
+  show(initialCharacterId = this.selectedId, initialTrackId = this.selectedTrackId) {
     this.isOpen = true;
     if (initialCharacterId) {
       this.setSelected(initialCharacterId, { silent: true });
+    }
+    if (initialTrackId) {
+      this.setSelectedTrack(initialTrackId, { silent: true });
     }
     if (this.overlay) this.overlay.hidden = false;
     if (this.cabinetFrame) this.cabinetFrame.classList.add('is-select-screen');
@@ -76,6 +85,24 @@ export class CharacterSelectController {
     }
   }
 
+  setSelectedTrack(trackId, { silent = false } = {}) {
+    const exists = TRACKS.some((t) => t.id === trackId);
+    if (!exists) return;
+
+    const changed = this.selectedTrackId !== trackId;
+    this.selectedTrackId = trackId;
+
+    for (const [id, btn] of this._trackButtons.entries()) {
+      const isSelected = id === this.selectedTrackId;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-checked', String(isSelected));
+    }
+
+    if (changed && !silent && this.onTrackChange) {
+      this.onTrackChange(this.selectedTrackId);
+    }
+  }
+
   /**
    * Atualiza as prévias de retrato ([0, 0]) e carro ([0, 0]) no card do personagem
    * assim que suas spritesheets terminam de carregar no AssetLoader.
@@ -99,7 +126,7 @@ export class CharacterSelectController {
   confirm() {
     if (!this.isOpen) return;
     if (this.onConfirm) {
-      this.onConfirm(this.selectedId);
+      this.onConfirm(this.selectedId, this.selectedTrackId);
     }
   }
 
@@ -108,6 +135,13 @@ export class CharacterSelectController {
     const idx = this.availableCharacters.findIndex((c) => c.id === this.selectedId);
     const nextIdx = (idx + delta + this.availableCharacters.length) % this.availableCharacters.length;
     this.setSelected(this.availableCharacters[nextIdx].id);
+  }
+
+  _moveTrackSelection(delta) {
+    if (TRACKS.length < 2) return;
+    const idx = TRACKS.findIndex((t) => t.id === this.selectedTrackId);
+    const nextIdx = (idx + delta + TRACKS.length) % TRACKS.length;
+    this.setSelectedTrack(TRACKS[nextIdx].id);
   }
 
   _onKeyDown(event) {
@@ -119,9 +153,67 @@ export class CharacterSelectController {
     } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
       event.preventDefault();
       this._moveSelection(1);
+    } else if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+      event.preventDefault();
+      this._moveTrackSelection(-1);
+    } else if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+      event.preventDefault();
+      this._moveTrackSelection(1);
     } else if (event.code === 'Enter' || event.code === 'Space') {
       event.preventDefault();
       this.confirm();
+    }
+  }
+
+  _buildTrackSelector() {
+    if (!this.tracksGrid) return;
+    this.tracksGrid.innerHTML = '';
+
+    for (const track of TRACKS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `track-option${track.id === this.selectedTrackId ? ' is-selected' : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(track.id === this.selectedTrackId));
+
+      const swatch = document.createElement('span');
+      swatch.className = 'track-swatch';
+      const [c1, c2, c3] = track.previewColors || ['#2B1B4E', '#FF2E88', '#FF9E2C'];
+      swatch.style.background = `linear-gradient(180deg, ${c1} 0%, ${c2} 55%, ${c3} 100%)`;
+
+      const info = document.createElement('div');
+      info.className = 'track-info';
+
+      const headerRow = document.createElement('div');
+      headerRow.className = 'track-header-row';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'track-name';
+      nameEl.textContent = track.name;
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'track-tag';
+      tagEl.textContent = `${track.difficulty} • ${track.laps} VOLTAS`;
+
+      headerRow.appendChild(nameEl);
+      headerRow.appendChild(tagEl);
+
+      const descEl = document.createElement('span');
+      descEl.className = 'track-desc';
+      descEl.textContent = track.description;
+
+      info.appendChild(headerRow);
+      info.appendChild(descEl);
+
+      btn.appendChild(swatch);
+      btn.appendChild(info);
+
+      btn.addEventListener('click', () => {
+        this.setSelectedTrack(track.id);
+      });
+
+      this.tracksGrid.appendChild(btn);
+      this._trackButtons.set(track.id, btn);
     }
   }
 

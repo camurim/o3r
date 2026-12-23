@@ -26,7 +26,8 @@ o3r/
 │   │   ├── characters.js       # Registro centralizado de personagens e extração do frame SELECT ([0, 0])
 │   │   ├── constants.js        # Constantes de câmera, pista, física e parallax
 │   │   ├── sprites.js          # Grades de carros/rostos (CAR_SPRITE_GRID, FACE_SPRITE_GRID, WHEEL_OFFSETS) e cenário
-│   │   └── theme.js            # Paleta @o3r_retro_arcade e esquema de cores da pista
+│   │   ├── theme.js            # Paleta @o3r_retro_arcade e esquema de cores base da pista
+│   │   └── tracks.js           # Registro de pistas (Rodovia do Expediente, Serra do Café) com paletas e geometria
 │   ├── engine/
 │   │   ├── AssetLoader.js      # Carregador de spritesheets em public/cars/, public/faces/ e cenário em public/assets/
 │   │   ├── GameLoop.js         # Game loop com fixed timestep (rAF + delta clamping)
@@ -38,8 +39,9 @@ o3r/
 │   │   ├── RoadRenderer.js     # Renderização de segmentos, clip de colinas, fog, tráfego e jogador
 │   │   └── SceneryRenderer.js  # Renderiza PNGs de public/assets/ ou placeholders geométricos
 │   ├── ui/
-│   │   ├── CharacterSelectController.js # Tela inicial de seleção de pilotos ('SELECT' -> 'RACING')
-│   │   ├── HudController.js    # HUD retrô (velocímetro LED, marchas, timer OutRun, balão de fala)
+│   │   ├── CharacterSelectController.js # Tela inicial de seleção de pilotos e pistas ('SELECT' -> 'COUNTDOWN' -> 'RACING' -> 'FINISHED')
+│   │   ├── HudController.js    # HUD retrô (semáforo, placar, resultado/pódio 1º-10º, velocímetro LED, balão de fala)
+│   │   ├── MinimapRenderer.js  # Minimapa 2D wireframe/neon e barra de progresso 0%->100% com os 10 pilotos
 │   │   └── PortraitController.js # Retrato animado e reativo do piloto estilo Doomguy (SELECT/NEUTRAL/ANGRY/LAUGH/WIN/LOSE)
 │   └── world/
 │       ├── Player.js           # Física arcade, colisões, marchas, checkpoints e provocações
