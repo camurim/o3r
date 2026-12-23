@@ -1,5 +1,5 @@
 import { CAMERA_DEPTH, GAME_CONFIG, PLAYER_Z } from '../config/constants.js';
-import { getWheelOffsets } from '../config/sprites.js';
+import { getWheelOffsets, SPRITE_BASE_SCALE } from '../config/sprites.js';
 import { PALETTE, ROAD_COLORS } from '../config/theme.js';
 import { exponentialFog, lerp, percentRemaining, project } from '../engine/math.js';
 import { SceneryRenderer } from './SceneryRenderer.js';
@@ -24,7 +24,15 @@ export class RoadRenderer {
     this.sceneryRenderer = new SceneryRenderer();
   }
 
-  render(ctx, track, player, background, vehicleBundle = null, sceneryBundle = null) {
+  render(
+    ctx,
+    track,
+    player,
+    background,
+    vehicleBundle = null,
+    sceneryBundle = null,
+    characterVehicles = null,
+  ) {
     const { width, height } = this;
     const { ROAD_WIDTH, CAMERA_HEIGHT, DRAW_DISTANCE, FOG_DENSITY, LANES } = GAME_CONFIG;
 
@@ -117,7 +125,7 @@ export class RoadRenderer {
     for (let n = DRAW_DISTANCE - 1; n > 0; n--) {
       const segment = track.segments[(baseSegment.index + n) % segmentCount];
 
-      // Carros rivais na pista
+      // Carros rivais na pista (usa a spritesheet 3x2 real quando o rival é um personagem selecionável)
       for (let i = 0; i < segment.cars.length; i++) {
         const car = segment.cars[i];
         const spriteScale = lerp(segment.p1.screen.scale, segment.p2.screen.scale, car.percent);
@@ -126,19 +134,36 @@ export class RoadRenderer {
           (spriteScale * car.offset * ROAD_WIDTH * width) / 2;
         const spriteY = lerp(segment.p1.screen.y, segment.p2.screen.y, car.percent);
 
-        this.sceneryRenderer.drawSprite(
-          ctx,
-          width,
-          ROAD_WIDTH,
-          car.sprite,
-          spriteScale,
-          spriteX,
-          spriteY,
-          -0.5,
-          -1,
-          segment.clip,
-          sceneryBundle,
-        );
+        const rivalBundle =
+          car.characterId && characterVehicles ? characterVehicles.get(car.characterId) : null;
+
+        if (rivalBundle && rivalBundle.loaded) {
+          this._drawCharacterRival(
+            ctx,
+            width,
+            ROAD_WIDTH,
+            rivalBundle,
+            segment.curve,
+            spriteScale,
+            spriteX,
+            spriteY,
+            segment.clip,
+          );
+        } else {
+          this.sceneryRenderer.drawSprite(
+            ctx,
+            width,
+            ROAD_WIDTH,
+            car.sprite,
+            spriteScale,
+            spriteX,
+            spriteY,
+            -0.5,
+            -1,
+            segment.clip,
+            sceneryBundle,
+          );
+        }
       }
 
       // Placas, árvores e obstáculos de acostamento
@@ -173,6 +198,51 @@ export class RoadRenderer {
     this.drawPlayer(ctx, player, hillSlope, vehicleBundle, renderDt);
 
     ctx.restore();
+  }
+
+  /**
+   * Renderiza um personagem selecionável atuando como rival na pista usando sua
+   * spritesheet 3x2 (acompanhando a curvatura do segmento e o recorte de colinas).
+   */
+  _drawCharacterRival(ctx, width, roadWidth, rivalBundle, segmentCurve, scale, destX, destY, clipY) {
+    const turnState = segmentCurve <= -2 ? 'left' : segmentCurve >= 2 ? 'right' : 'straight';
+    const frame = rivalBundle.getFrameRect(turnState, false);
+    if (!frame || !frame.image) return;
+
+    const refSize = 96;
+    const destW = refSize * scale * (width / 2) * (SPRITE_BASE_SCALE * roadWidth);
+    const destH = destW * (frame.sh / frame.sw);
+    if (destW < 3 || destH < 3) return;
+
+    const bottomTrim = destH * (frame.bottomPadRatio || 0);
+    const x = destX - destW * 0.5;
+    const y = destY - destH + bottomTrim;
+
+    const clipH = clipY ? Math.max(0, y + destH - clipY) : 0;
+    if (clipH >= destH) return;
+
+    const visibleH = destH - clipH;
+    const visibleSrcH = frame.sh * (visibleH / destH);
+
+    // Sombra de contato discreta sob o rival
+    if (clipH < bottomTrim + 6 && destW > 18) {
+      ctx.fillStyle = 'rgba(10, 4, 24, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(destX, destY - 1, destW * 0.36, Math.max(2, destH * 0.035), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.drawImage(
+      frame.image,
+      frame.sx,
+      frame.sy,
+      frame.sw,
+      visibleSrcH,
+      x,
+      y,
+      destW,
+      visibleH,
+    );
   }
 
   drawPolygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {

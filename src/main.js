@@ -51,7 +51,9 @@ async function bootstrap() {
   const sound = new SoundManager();
   const trackBuilder = new TrackBuilder();
   const initialTrackConfig = getTrackById(gameState.selectedTrackId);
-  let track = trackBuilder.buildTrack(initialTrackConfig);
+  let track = trackBuilder.buildTrack(initialTrackConfig, {
+    playerCharacterId: gameState.selectedCharacterId,
+  });
   const traffic = new TrafficManager();
   const initialCharacter = getCharacterById(gameState.selectedCharacterId);
   const player = new Player(initialCharacter);
@@ -89,7 +91,9 @@ async function bootstrap() {
   function selectTrack(trackId) {
     const trackConfig = getTrackById(trackId);
     gameState.selectedTrackId = trackConfig.id;
-    track = trackBuilder.buildTrack(trackConfig);
+    track = trackBuilder.buildTrack(trackConfig, {
+      playerCharacterId: gameState.selectedCharacterId,
+    });
     background.setPalette(track.palette);
     hud.setTrack(track);
     player.reset(track);
@@ -119,7 +123,9 @@ async function bootstrap() {
 
   function resetTrackAndPlayer() {
     const trackConfig = getTrackById(gameState.selectedTrackId);
-    track = trackBuilder.buildTrack(trackConfig);
+    track = trackBuilder.buildTrack(trackConfig, {
+      playerCharacterId: gameState.selectedCharacterId,
+    });
     background.setPalette(track.palette);
     hud.setTrack(track);
     player.reset(track);
@@ -283,7 +289,15 @@ async function bootstrap() {
       }
     },
     render: (_alpha, fps) => {
-      renderer.render(ctx, track, player, background, vehicleBundle, sceneryBundle);
+      renderer.render(
+        ctx,
+        track,
+        player,
+        background,
+        vehicleBundle,
+        sceneryBundle,
+        assets.vehicles,
+      );
       if (gameState.screen !== 'SELECT') {
         hud.update(player, fps, track);
       }

@@ -1,3 +1,4 @@
+import { DEFAULT_CHARACTER_ID, getAvailableCharacters } from '../config/characters.js';
 import { GAME_CONFIG, MAX_SPEED, PLAYER_Z } from '../config/constants.js';
 import { SCENERY_SPRITES, SPRITE_GROUPS } from '../config/sprites.js';
 import { ROAD_COLORS } from '../config/theme.js';
@@ -124,8 +125,10 @@ export class TrackBuilder {
    * Constrói uma pista a partir do registro em src/config/tracks.js (id ou objeto de pista).
    *
    * @param {string | object} [trackOrId=DEFAULT_TRACK_ID]
+   * @param {object} [options]
+   * @param {string} [options.playerCharacterId=DEFAULT_CHARACTER_ID]
    */
-  buildTrack(trackOrId = DEFAULT_TRACK_ID) {
+  buildTrack(trackOrId = DEFAULT_TRACK_ID, { playerCharacterId = DEFAULT_CHARACTER_ID } = {}) {
     const trackConfig =
       trackOrId && typeof trackOrId === 'object' ? trackOrId : getTrackById(trackOrId);
     const roadPalette = trackConfig.palette?.road || ROAD_COLORS;
@@ -166,9 +169,9 @@ export class TrackBuilder {
       };
     });
 
-    // Popula placas, vegetação, obstáculos e carros rivais (grid de 10 + tráfego)
+    // Popula placas, vegetação, obstáculos e carros rivais (priorizando personagens selecionáveis no grid)
     this._populateScenery(checkpoints);
-    const { cars, racers } = this._populateRivals(trackConfig.rivalCount || 28);
+    const { cars, racers } = this._populateRivals(trackConfig.rivalCount || 28, playerCharacterId);
     const laps = trackConfig.laps || 2;
 
     return {
@@ -243,14 +246,14 @@ export class TrackBuilder {
     }
   }
 
-  _populateRivals(count) {
+  _populateRivals(count, playerCharacterId = DEFAULT_CHARACTER_ID) {
     const cars = [];
     const racers = [];
     const total = this.segments.length;
     const { RIVALS } = SPRITE_GROUPS;
     const startIdx = Math.floor(PLAYER_Z / this.segmentLength) % total;
 
-    const RIVAL_NAMES = [
+    const PLACEHOLDER_RIVAL_NAMES = [
       'CEO DO CAFÉ',
       'TECH LEAD TURBO',
       'SCRUM MASTER',
@@ -262,27 +265,57 @@ export class TrackBuilder {
       'ESTAGIÁRIO FLASH',
     ];
 
-    // Primeiros 9 rivais formam o grid oficial de 10 pilotos (junto com o jogador)
+    // Personagens selecionáveis (exceto o escolhido pelo jogador) têm prioridade no grid de 10
+    const characterRivals = getAvailableCharacters().filter((c) => c.id !== playerCharacterId);
     const gridCount = Math.min(9, count);
-    for (let i = 0; i < gridCount; i++) {
+
+    // Monta a lista de 9 competidores do grid: personagens reais primeiro, depois placeholders
+    const gridRoster = [];
+    for (let i = 0; i < Math.min(gridCount, characterRivals.length); i++) {
+      const char = characterRivals[i];
+      gridRoster.push({
+        characterId: char.id,
+        name: char.name.toUpperCase(),
+        isCharacterRival: true,
+        sprite: RIVALS[i % RIVALS.length],
+      });
+    }
+
+    let placeholderIdx = 0;
+    while (gridRoster.length < gridCount) {
+      gridRoster.push({
+        characterId: null,
+        name: PLACEHOLDER_RIVAL_NAMES[placeholderIdx % PLACEHOLDER_RIVAL_NAMES.length],
+        isCharacterRival: false,
+        sprite: RIVALS[placeholderIdx % RIVALS.length],
+      });
+      placeholderIdx += 1;
+    }
+
+    // Posiciona os 9 competidores no grid (personagens jogáveis em posições de destaque logo à frente)
+    for (let i = 0; i < gridRoster.length; i++) {
+      const entry = gridRoster[i];
       const aheadSegments = 5 + i * 3;
       const segIndex = (startIdx + aheadSegments) % total;
       const z = segIndex * this.segmentLength;
-      const sprite = RIVALS[i % RIVALS.length];
       const laneOffset = i % 2 === 0 ? -0.52 : 0.52;
-      // Ritmos escalonados do 9º ao 1º colocado no grid para disputa competitiva
-      const paceFactor = 0.52 + (i / Math.max(1, gridCount - 1)) * 0.30;
+      // Personagens jogáveis rivais recebem ritmo competitivo; placeholders variam do fundo ao topo
+      const paceFactor = entry.isCharacterRival
+        ? 0.72 + (i % 3) * 0.04
+        : 0.52 + (i / Math.max(1, gridCount - 1)) * 0.30;
       const targetSpeed = MAX_SPEED * paceFactor;
 
       const car = {
         id: i + 1,
-        name: RIVAL_NAMES[i % RIVAL_NAMES.length],
+        characterId: entry.characterId,
+        name: entry.name,
+        isCharacterRival: entry.isCharacterRival,
         isRacer: true,
         offset: laneOffset,
         z,
         totalDistance: aheadSegments * this.segmentLength,
         percent: 0,
-        sprite,
+        sprite: entry.sprite,
         speed: 0,
         targetSpeed,
         reactionDelay: Math.random() * 0.4,
@@ -306,7 +339,9 @@ export class TrackBuilder {
 
       const car = {
         id: gridCount + i + 1,
+        characterId: null,
         name: `TRÁFEGO ${i + 1}`,
+        isCharacterRival: false,
         isRacer: false,
         offset,
         z,
