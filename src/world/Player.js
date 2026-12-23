@@ -9,10 +9,9 @@ const INITIAL_TIME_SECONDS = 45.0;
 const LAP_BONUS_SECONDS = 15;
 const TOTAL_RACERS = 12;
 
-const STEER_RAMP_RATE = 3.2; // ~0.1s tap -> mid, ~0.22s hold -> hard
+const STEER_RAMP_RATE = 3.2;
 const STEER_RETURN_RATE = 5.5;
-const MID_TILT_THRESHOLD = 0.15;
-const HARD_TILT_THRESHOLD = 0.62;
+const TURN_TILT_THRESHOLD = 0.15;
 
 // Faixas de velocidade (0..1) para cada marcha automática (1 a 5)
 const GEAR_THRESHOLDS = [
@@ -34,8 +33,8 @@ export const DICK_BIGODISTA_QUOTES = Object.freeze([
 ]);
 
 /**
- * Player vehicle state, arcade driving physics, 5-level tilt state,
- * 4th-wall taunt timer (_lf_ / _lb_), OutRun countdown/checkpoints,
+ * Player vehicle state, arcade driving physics, 3-state turn logic (left/straight/right),
+ * 4th-wall taunt timer (lookingBack), OutRun countdown/checkpoints,
  * 5-speed gearbox, score, and race position.
  */
 export class Player {
@@ -51,8 +50,8 @@ export class Player {
     this.speed = 0;
     this.steer = 0; // Continuous steering intensity (-1..1)
     this.tiltAngle = 0; // Combined steer + curve tilt (-1..1)
-    this.turnState = 'straight'; // straight | midleft | hardleft | midright | hardright
-    this.tauntTimer = 0; // > 0 means Dick Bigodista is looking back (_lb_)
+    this.turnState = 'straight'; // left | straight | right
+    this.tauntTimer = 0; // > 0 means Dick Bigodista is looking back (4th-wall break)
     this.tauntQuote = '';
     this.isBraking = false;
     this.isOffRoad = false;
@@ -95,8 +94,8 @@ export class Player {
     return Math.round(this.speedPercent * PHYSICS.MAX_DISPLAY_KMH);
   }
 
-  get viewMode() {
-    return this.tauntTimer > 0 ? 'lb' : 'lf';
+  get isLookingBack() {
+    return this.tauntTimer > 0;
   }
 
   get isTaunting() {
@@ -124,7 +123,7 @@ export class Player {
     const dx = dt * PHYSICS.STEER_SPEED * speedPercent;
     const startPosition = this.position;
 
-    // 4th-wall taunt timer (_lb_ for 1.5s when Q or Space is pressed)
+    // 4th-wall taunt timer (lookingBack for 1.5s when Q or Space is pressed)
     if (input.tauntTriggered) {
       this.triggerTaunt(TAUNT_DURATION_SECONDS, sound);
     } else if (this.tauntTimer > 0) {
@@ -166,7 +165,7 @@ export class Player {
     this.position = wrap(this.position, stepDistance, track.trackLength);
     this.totalDistance += stepDistance;
 
-    // Steering input + progressive 5-level tilt response
+    // Steering input + smooth tilt response
     if (!this.isTimeOver && input.left && !input.right) {
       this.x -= dx;
       this.steer = clamp(this.steer - STEER_RAMP_RATE * dt, -1, 1);
@@ -181,7 +180,7 @@ export class Player {
       }
     }
 
-    // Blend steering input with road curve intensity for natural 5-state banking
+    // Blend steering input with road curve intensity for 3-state turning (left | straight | right)
     const curveBias = clamp(playerSegment.curve * 0.055 * speedPercent, -0.32, 0.32);
     this.tiltAngle = clamp(this.steer + curveBias, -1, 1);
     this.turnState = this._resolveTurnState(this.tiltAngle);
@@ -338,10 +337,8 @@ export class Player {
   }
 
   _resolveTurnState(tilt) {
-    if (tilt <= -HARD_TILT_THRESHOLD) return 'hardleft';
-    if (tilt <= -MID_TILT_THRESHOLD) return 'midleft';
-    if (tilt >= HARD_TILT_THRESHOLD) return 'hardright';
-    if (tilt >= MID_TILT_THRESHOLD) return 'midright';
+    if (tilt <= -TURN_TILT_THRESHOLD) return 'left';
+    if (tilt >= TURN_TILT_THRESHOLD) return 'right';
     return 'straight';
   }
 

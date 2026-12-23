@@ -93,7 +93,7 @@ export class HudController {
       }
     }
 
-    // Balão de fala cômico (1.5s quando _lb_ está ativo)
+    // Balão de fala cômico (1.5s quando o jogador olha para trás)
     const showSpeech = player.isTaunting && Boolean(player.tauntQuote);
     if (showSpeech) {
       this._setText('speechText', player.tauntQuote);
@@ -122,7 +122,7 @@ export class HudController {
       statusText = 'CRASH!';
       statusClass = 'hud-badge hud-badge--danger';
     } else if (player.isTaunting) {
-      statusText = 'TAUNT! (_LB_)';
+      statusText = 'TAUNT!';
       statusClass = 'hud-badge hud-badge--turbo';
     } else if (player.isOffRoad && player.speed > 0) {
       statusText = 'OFF-ROAD';

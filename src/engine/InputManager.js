@@ -48,7 +48,7 @@ export class InputManager {
   }
 
   /**
-   * Consome ações disparadas uma única vez (edge-trigger), como a provocação (_lb_).
+   * Consome ações disparadas uma única vez (edge-trigger), como a provocação (olhar para trás).
    */
   consumeJustPressed(action) {
     if (this.justPressed.has(action)) {

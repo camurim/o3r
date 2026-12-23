@@ -11,7 +11,7 @@ import { Player } from './world/Player.js';
 import { TrackBuilder } from './world/TrackBuilder.js';
 import { TrafficManager } from './world/TrafficManager.js';
 
-const PLAYER_VEHICLE_PREFIX = 'dickbigodista';
+const PLAYER_CHARACTER_ID = 'dick_bigodista';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -41,11 +41,11 @@ async function bootstrap() {
 
   const assets = new AssetLoader('./cars');
 
-  // Carrega sprites do carro do jogador e catálogo de cenário/rivais em paralelo
+  // Carrega a spritesheet 3x2 do personagem e o catálogo de cenário/rivais em paralelo
   let vehicleBundle = null;
   let sceneryBundle = null;
 
-  assets.loadVehicleSprites(PLAYER_VEHICLE_PREFIX).then((bundle) => {
+  assets.loadCharacterSpriteSheet(PLAYER_CHARACTER_ID).then((bundle) => {
     vehicleBundle = bundle;
   });
 

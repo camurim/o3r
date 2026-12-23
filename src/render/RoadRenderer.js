@@ -235,16 +235,18 @@ export class RoadRenderer {
   }
 
   /**
-   * Renderiza o veículo do jogador (Fiat Uno Mean Machine do Dick Bigodista)
+   * Renderiza o veículo do jogador (Fiat Uno Mean Machine) a partir da spritesheet 3x2,
    * inspirado em Render.player de road_racing/common.js, com suporte a:
-   * - 5 níveis de inclinação lateral (straight, midleft, hardleft, midright, hardright)
-   * - Visão _lf_ (padrão) e _lb_ (quebra da quarta parede)
+   * - 3 estados de direção (left, straight, right)
+   * - Visão frontal ou olhando para trás (lookingBack / quebra da quarta parede)
    * - Trepidação (bounce) proporcional à velocidade, intensificada fora da pista
    */
   drawPlayer(ctx, player, hillSlope, vehicleBundle) {
-    const sprite = vehicleBundle ? vehicleBundle.getSprite(player.viewMode, player.turnState) : null;
+    const frame = vehicleBundle
+      ? vehicleBundle.getFrameRect(player.turnState, player.isLookingBack)
+      : null;
 
-    if (!sprite) {
+    if (!frame) {
       this.drawFallbackPlayerCar(ctx, player, hillSlope);
       return;
     }
@@ -266,23 +268,23 @@ export class RoadRenderer {
     const uphillOffset = hillSlope > 12 ? -6 : hillSlope < -12 ? 4 : 0;
     const steerShiftX = player.tiltAngle * 14;
 
-    // Escala proporcional à largura da tela (mantém proporção 16:9 do sprite)
+    // Escala proporcional à largura da tela mantendo a proporção do frame recortado
     const destW = Math.round(width * 0.42);
-    const spriteW = sprite.width || sprite.naturalWidth || 16;
-    const spriteH = sprite.height || sprite.naturalHeight || 9;
-    const destH = Math.round(destW * (spriteH / spriteW));
+    const destH = Math.round(destW * (frame.sh / frame.sw));
+    const bottomTrimPx = Math.round(destH * (frame.bottomPadRatio || 0));
 
     const centerX = width / 2 + steerShiftX + offRoadShakeX;
-    const bottomY = height - 8 + bounceY + uphillOffset;
+    const bottomY = height - 18 + bounceY + uphillOffset;
     const destX = Math.round(centerX - destW / 2);
-    const destY = Math.round(bottomY - destH);
+    // Compensa a margem transparente abaixo dos pneus para assentar o carro na pista
+    const destY = Math.round(bottomY - destH + bottomTrimPx);
 
     ctx.save();
 
     // Sombra de contato sob os pneus
     ctx.fillStyle = 'rgba(10, 4, 24, 0.55)';
     ctx.beginPath();
-    ctx.ellipse(centerX, bottomY - 8, destW * 0.27, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(centerX, bottomY - 4, destW * 0.34, 14, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Poeira/faíscas de acostamento quando sai do asfalto
@@ -297,8 +299,8 @@ export class RoadRenderer {
       }
     }
 
-    // Desenho do sprite do Fiat Uno Mean Machine
-    ctx.drawImage(sprite, destX, destY, destW, destH);
+    // Recorte dinâmico do frame [row, col] na spritesheet 3x2
+    ctx.drawImage(frame.image, frame.sx, frame.sy, frame.sw, frame.sh, destX, destY, destW, destH);
 
     // Glow sutil de luz de freio quando o jogador freia
     if (player.isBraking) {

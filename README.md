@@ -24,10 +24,10 @@ o3r/
 │   ├── main.js                 # Bootstrap da aplicação e ciclo de vida HMR
 │   ├── config/
 │   │   ├── constants.js        # Constantes de câmera, pista, física e parallax
-│   │   ├── sprites.js          # Catálogo de objetos de pista (placas, árvores, obstáculos e rivais)
+│   │   ├── sprites.js          # Grade 3x2 de carros (CAR_SPRITE_GRID) e catálogo de cenário/rivais
 │   │   └── theme.js            # Paleta @o3r_retro_arcade e esquema de cores da pista
 │   ├── engine/
-│   │   ├── AssetLoader.js      # Carregador de sprites individuais em public/cars/ e public/assets/
+│   │   ├── AssetLoader.js      # Carregador de spritesheets 3x2 em public/cars/<characterId>.png e cenário em public/assets/
 │   │   ├── GameLoop.js         # Game loop com fixed timestep (rAF + delta clamping)
 │   │   ├── InputManager.js     # Controles Setas + WASD + Q/Espaço/R com proteção contra scroll/blur
 │   │   ├── SoundManager.js     # Efeitos sonoros retrô procedurais via Web Audio API + Mute
@@ -57,7 +57,7 @@ o3r/
 | Frear | `S` ou `↓` |
 | Virar à esquerda | `A` ou `←` |
 | Virar à direita | `D` ou `→` |
-| Provocação (quebra da 4ª parede `_lb_` + balão de fala por 1.5s) | `Q` ou `Espaço` |
+| Provocação (quebra da 4ª parede olhando para trás + balão de fala por 1.5s) | `Q` ou `Espaço` |
 | Reiniciar corrida | `R` |
 
 ## Scripts de Ciclo de Vida

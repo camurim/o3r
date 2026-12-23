@@ -12,6 +12,53 @@ import { PALETTE } from './theme.js';
 export const SPRITE_REFERENCE_WIDTH = 80;
 export const SPRITE_BASE_SCALE = 0.3 * (1 / SPRITE_REFERENCE_WIDTH);
 
+/**
+ * Dimensões da grade fixa da spritesheet de personagens em public/cars/<characterId>.png.
+ * 3 colunas x 2 linhas = 6 frames de tamanho igual (frameW = img.width / 3, frameH = img.height / 2).
+ */
+export const CAR_SPRITE_SHEET = Object.freeze({
+  COLS: 3,
+  ROWS: 2,
+});
+
+/**
+ * Mapeamento [row, col] para a spritesheet 3x2 dos carros jogáveis.
+ *
+ * Ordem exata na imagem:
+ *   [0, 0] straight + olhando para frente
+ *   [0, 1] straight + olhando para trás (quebra da 4ª parede)
+ *   [0, 2] left     + olhando para frente
+ *   [1, 0] left     + olhando para trás (quebra da 4ª parede)
+ *   [1, 1] right    + olhando para frente
+ *   [1, 2] right    + olhando para trás (quebra da 4ª parede)
+ */
+export const CAR_SPRITE_GRID = Object.freeze({
+  straight: Object.freeze({
+    forward: Object.freeze([0, 0]),
+    lookingBack: Object.freeze([0, 1]),
+  }),
+  left: Object.freeze({
+    forward: Object.freeze([0, 2]),
+    lookingBack: Object.freeze([1, 0]),
+  }),
+  right: Object.freeze({
+    forward: Object.freeze([1, 1]),
+    lookingBack: Object.freeze([1, 2]),
+  }),
+});
+
+/**
+ * Retorna a posição [row, col] na grade 3x2 de acordo com direção e visão.
+ *
+ * @param {'straight' | 'left' | 'right'} turnState
+ * @param {boolean} lookingBack
+ * @returns {readonly [number, number]}
+ */
+export function getCarSpriteCell(turnState = 'straight', lookingBack = false) {
+  const entry = CAR_SPRITE_GRID[turnState] || CAR_SPRITE_GRID.straight;
+  return lookingBack ? entry.lookingBack : entry.forward;
+}
+
 export const SCENERY_SPRITES = Object.freeze({
   // ---------------------------------------------------------------------------
   // Billboards / Placas (public/assets/billboards/)

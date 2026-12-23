@@ -1,22 +1,10 @@
+import { CAR_SPRITE_SHEET, getCarSpriteCell } from '../config/sprites.js';
+
 /**
- * AssetLoader — Carrega sprites individuais de veículos em public/cars/
- * com fallback seguro e logs claros de diagnóstico no console.
- *
- * Convenção esperada:
- *   ./cars/<prefix>_<view>_<turn>.png
- *   - view: 'lf' (looking forward) | 'lb' (looking back)
- *   - turn: 'straight' | 'midleft' | 'hardleft' | 'midright' | 'hardright'
+ * AssetLoader — Carrega spritesheets de personagens em public/cars/<characterId>.png
+ * (grade fixa 3x2) e catálogo de cenário/rivais em public/assets/,
+ * com cache otimizado em offscreen canvas e fallback seguro.
  */
-
-export const VEHICLE_VIEWS = Object.freeze(['lf', 'lb']);
-export const VEHICLE_TURN_STATES = Object.freeze([
-  'straight',
-  'midleft',
-  'hardleft',
-  'midright',
-  'hardright',
-]);
-
 export class AssetLoader {
   constructor(basePath = './cars') {
     this.basePath = basePath.replace(/\/+$/, '');
@@ -25,104 +13,80 @@ export class AssetLoader {
   }
 
   /**
-   * Carrega automaticamente os 10 sprites de um veículo (2 visões x 5 estados).
-   * Não falha caso algum arquivo esteja ausente ou com prefixo divergente.
+   * Carrega a spritesheet única (3 colunas x 2 linhas) de um personagem.
    *
-   * @param {string} prefix - Ex: 'dickbigodista'
+   * Convenção esperada:
+   *   ./cars/<characterId>.png  (ex: ./cars/dick_bigodista.png)
+   *
+   * @param {string} characterId - Identificador do personagem (ex: 'dick_bigodista')
    * @param {object} [options]
-   * @param {number} [options.maxWidth=680] - Largura máxima para cache otimizado em offscreen canvas
-   * @returns {Promise<{ prefix: string, sprites: object, loadedCount: number, totalCount: number, missing: string[] }>}
+   * @param {number} [options.maxWidth=1920] - Largura máxima da spritesheet inteira (640px/frame em 3 colunas)
+   * @returns {Promise<{
+   *   characterId: string,
+   *   url: string,
+   *   image: HTMLImageElement | HTMLCanvasElement | null,
+   *   cols: number,
+   *   rows: number,
+   *   loaded: boolean,
+   *   getFrameRect: (turnState?: string, lookingBack?: boolean) => object | null
+   * }>}
    */
-  async loadVehicleSprites(prefix, { maxWidth = 680 } = {}) {
-    const sprites = {
-      lf: {},
-      lb: {},
-    };
+  async loadCharacterSpriteSheet(characterId, { maxWidth = 1920 } = {}) {
+    const url = `${this.basePath}/${characterId}.png`;
+    let image = null;
 
-    const jobs = [];
-    for (const view of VEHICLE_VIEWS) {
-      for (const state of VEHICLE_TURN_STATES) {
-        const filename = `${prefix}_${view}_${state}.png`;
-        const url = `${this.basePath}/${filename}`;
-        jobs.push({ view, state, filename, url });
-      }
-    }
-
-    const results = await Promise.allSettled(
-      jobs.map((job) =>
-        this._loadImage(job.url).then((img) => ({
-          ...job,
-          asset: this._optimizeImage(img, maxWidth),
-        })),
-      ),
-    );
-
-    let loadedCount = 0;
-    const missing = [];
-
-    results.forEach((result, index) => {
-      const job = jobs[index];
-      if (result.status === 'fulfilled') {
-        sprites[job.view][job.state] = result.value.asset;
-        loadedCount += 1;
-      } else {
-        sprites[job.view][job.state] = null;
-        missing.push(job.url);
-        console.warn(
-          `[AssetLoader] Sprite não encontrado ou falhou ao carregar: "${job.url}". ` +
-            `Verifique se o prefixo "${prefix}" e o sufixo "_${job.view}_${job.state}.png" correspondem aos arquivos em public/cars/.`,
-        );
-      }
-    });
-
-    const bundle = {
-      prefix,
-      sprites,
-      loadedCount,
-      totalCount: jobs.length,
-      missing,
-      /**
-       * Retorna o sprite solicitado com fallback seguro:
-       * 1) view + state exato
-       * 2) lf + state (caso _lb_ esteja ausente)
-       * 3) view + straight
-       * 4) lf + straight
-       * 5) null (aciona fallback vetorial no RoadRenderer)
-       */
-      getSprite: (view = 'lf', state = 'straight') => {
-        return (
-          sprites[view]?.[state] ||
-          sprites.lf?.[state] ||
-          sprites[view]?.straight ||
-          sprites.lf?.straight ||
-          null
-        );
-      },
-    };
-
-    this.vehicles.set(prefix, bundle);
-
-    if (loadedCount === jobs.length) {
+    try {
+      const rawImg = await this._loadImage(url);
+      image = this._optimizeImage(rawImg, maxWidth);
       console.info(
-        `[AssetLoader] Veículo "${prefix}" pronto: ${loadedCount}/${jobs.length} sprites carregados.`,
+        `[AssetLoader] Spritesheet do personagem "${characterId}" carregada (${image.width}x${image.height}).`,
       );
-    } else if (loadedCount > 0) {
+    } catch {
       console.warn(
-        `[AssetLoader] Veículo "${prefix}" carregado parcialmente (${loadedCount}/${jobs.length}). ` +
-          `Sprites ausentes usarão fallback automático.`,
-      );
-    } else {
-      console.error(
-        `[AssetLoader] Nenhum sprite carregado para o prefixo "${prefix}" em "${this.basePath}/". ` +
+        `[AssetLoader] Spritesheet não encontrada ou falhou ao carregar: "${url}". ` +
           `Usando renderização vetorial de fallback.`,
       );
     }
 
+    const cols = CAR_SPRITE_SHEET.COLS;
+    const rows = CAR_SPRITE_SHEET.ROWS;
+    const bottomPadRatios = image ? this._measureCellBottomPads(image, cols, rows) : null;
+
+    const bundle = {
+      characterId,
+      url,
+      image,
+      cols,
+      rows,
+      loaded: Boolean(image),
+      getFrameRect: (turnState = 'straight', lookingBack = false) => {
+        if (!image) return null;
+        const imgW = image.width || image.naturalWidth;
+        const imgH = image.height || image.naturalHeight;
+        const frameW = imgW / cols;
+        const frameH = imgH / rows;
+        const [row, col] = getCarSpriteCell(turnState, lookingBack);
+        const bottomPadRatio = bottomPadRatios?.[row]?.[col] ?? 0;
+
+        return {
+          image,
+          sx: col * frameW,
+          sy: row * frameH,
+          sw: frameW,
+          sh: frameH,
+          row,
+          col,
+          bottomPadRatio,
+        };
+      },
+    };
+
+    this.vehicles.set(characterId, bundle);
     return bundle;
   }
 
-  getVehicle(prefix) {
-    return this.vehicles.get(prefix) || null;
+  getCharacter(characterId) {
+    return this.vehicles.get(characterId) || null;
   }
 
   /**
@@ -186,8 +150,67 @@ export class AssetLoader {
   }
 
   /**
-   * Reduz imagens ultra-alta resolução (ex: 2720x1530) uma única vez para um
-   * offscreen canvas proporcional, mantendo nitidez e garantindo 60fps constantes.
+   * Mede a proporção de margem transparente inferior (abaixo dos pneus) em cada
+   * célula da spritesheet, permitindo assentar o veículo exatamente sobre a pista
+   * e a sombra de contato mesmo quando há padding vertical na grade.
+   */
+  _measureCellBottomPads(source, cols, rows) {
+    try {
+      const w = source.width || source.naturalWidth;
+      const h = source.height || source.naturalHeight;
+      let ctx;
+
+      if (typeof HTMLCanvasElement !== 'undefined' && source instanceof HTMLCanvasElement) {
+        ctx = source.getContext('2d', { willReadFrequently: true });
+      } else {
+        const tmp = document.createElement('canvas');
+        tmp.width = w;
+        tmp.height = h;
+        ctx = tmp.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(source, 0, 0, w, h);
+      }
+
+      const cellW = Math.floor(w / cols);
+      const cellH = Math.floor(h / rows);
+      const minSolidPixels = Math.max(4, Math.round(cellW * 0.015));
+      const ratios = [];
+
+      for (let r = 0; r < rows; r++) {
+        const rowRatios = [];
+        for (let c = 0; c < cols; c++) {
+          const data = ctx.getImageData(c * cellW, r * cellH, cellW, cellH).data;
+          let lastSolidRow = cellH;
+
+          for (let y = cellH - 1; y >= 0; y--) {
+            let solidCount = 0;
+            const rowOffset = y * cellW * 4;
+            for (let x = 0; x < cellW; x++) {
+              if (data[rowOffset + x * 4 + 3] >= 64) {
+                solidCount += 1;
+                if (solidCount >= minSolidPixels) break;
+              }
+            }
+            if (solidCount >= minSolidPixels) {
+              lastSolidRow = y + 1;
+              break;
+            }
+          }
+
+          const bottomPad = Math.max(0, cellH - lastSolidRow);
+          rowRatios.push(bottomPad / cellH);
+        }
+        ratios.push(rowRatios);
+      }
+
+      return ratios;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Reduz imagens ultra-alta resolução uma única vez para um offscreen canvas
+   * proporcional, mantendo nitidez e garantindo 60fps constantes.
    */
   _optimizeImage(img, maxWidth) {
     if (!maxWidth || img.naturalWidth <= maxWidth) {
