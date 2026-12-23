@@ -102,6 +102,7 @@ Os executáveis nativos embutem todo o bundle `dist/` em um único binário est�
 | **Executável Linux (`o3r`)** | `./scripts/build-go.sh linux` | `.\scripts\build-go.ps1 -Target linux` | `make build-linux` |
 | **Executável Windows (`o3r.exe`)** | `./scripts/build-go.sh windows` | `.\scripts\build-go.ps1 -Target windows` | `make build-windows` |
 | **Build Completo (Linux + Windows)** | `./scripts/build-all.sh all` | `.\scripts\build-all.ps1 -Target all` | `make build-all` |
+| **Instalador Windows 64-bit (NSIS)** | `./scripts/package-windows-installer.sh` | `.\scripts\package-windows-installer.ps1` | `make package-windows-installer` |
 | **Testes Go** | `go test -v ./...` | `go test -v ./...` | `make test-go` |
 | **Instalar no Linux (atalho + ícones)** | `./scripts/install-linux.sh` | — | `make install-linux` |
 

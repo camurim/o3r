@@ -1,4 +1,4 @@
-.PHONY: install dev build-web build-linux build-windows build-go build build-all test-go install-linux run clean
+.PHONY: install dev build-web build-linux build-windows build-go build build-all package-windows-installer test-go install-linux run clean
 
 GO_BIN := $(shell command -v go || echo /usr/local/go/bin/go)
 
@@ -24,6 +24,9 @@ build: build-all
 
 build-all:
 	./scripts/build-all.sh all
+
+package-windows-installer:
+	./scripts/package-windows-installer.sh
 
 test-go: build-web
 	$(GO_BIN) test -v ./...
