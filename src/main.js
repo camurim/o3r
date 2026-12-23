@@ -31,6 +31,7 @@ const championship = new ChampionshipManager();
 const gameState = {
   screen: 'SELECT',
   gameMode: GAME_MODES.SINGLE_RACE,
+  isPaused: false,
   selectedCharacterId: DEFAULT_CHARACTER_ID,
   selectedTrackId: DEFAULT_TRACK_ID,
   editorTestTrack: null,
@@ -74,6 +75,8 @@ async function bootstrap() {
   const renderer = new RoadRenderer(canvas.width, canvas.height);
   const hud = new HudController({
     onToggleMute: () => sound.toggleMute(),
+    onTogglePause: () => togglePause(),
+    onResume: () => setPaused(false),
     onRestart: () => {
       restartRace();
       sound.playClick();
@@ -139,7 +142,32 @@ async function bootstrap() {
     }
   }
 
+  function setPaused(paused) {
+    const canPause = gameState.screen === 'RACING' || gameState.screen === 'COUNTDOWN';
+    const next = Boolean(paused) && canPause;
+    if (gameState.isPaused === next) return;
+
+    gameState.isPaused = next;
+    const activeChar = getCharacterById(gameState.selectedCharacterId);
+    const roundPrefix =
+      gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active
+        ? `ETAPA ${championship.state.currentRound + 1}/${championship.getTotalRounds()} • `
+        : '';
+    const ctxText = `${roundPrefix}${(track?.name || '').toUpperCase()} • ${activeChar.name.toUpperCase()}`;
+
+    hud.setPaused(next, ctxText);
+    input.clearJustPressed();
+    sound.playClick();
+  }
+
+  function togglePause() {
+    if (gameState.screen !== 'RACING' && gameState.screen !== 'COUNTDOWN') return;
+    setPaused(!gameState.isPaused);
+  }
+
   function resetTrackAndPlayer(trackOverride = null) {
+    gameState.isPaused = false;
+    hud.setPaused(false);
     const isChamp = gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active;
     const trackConfig =
       trackOverride ||
@@ -236,6 +264,8 @@ async function bootstrap() {
   }
 
   function openTrackEditor() {
+    gameState.isPaused = false;
+    hud.setPaused(false);
     gameState.screen = 'EDITOR';
     countdown.elapsed = 0;
     countdown.lastStep = null;
@@ -355,6 +385,15 @@ async function bootstrap() {
 
       if (gameState.screen === 'COUNTDOWN') {
         const inputState = input.state;
+        if (inputState.pauseTriggered) {
+          togglePause();
+          return;
+        }
+        if (gameState.isPaused) {
+          if (inputState.restartTriggered) restartRace();
+          return;
+        }
+
         traffic.update(dt, track, player, { frozen: true });
         player.updateCountdown(dt, inputState, sound);
 
@@ -378,13 +417,6 @@ async function bootstrap() {
         return;
       }
 
-      if (countdown.goFadeTimer > 0) {
-        countdown.goFadeTimer = Math.max(0, countdown.goFadeTimer - dt);
-        if (countdown.goFadeTimer === 0) {
-          hud.hideCountdown();
-        }
-      }
-
       if (gameState.screen === 'FINISHED') {
         const inputState = input.state;
         if (inputState.restartTriggered) {
@@ -397,6 +429,24 @@ async function bootstrap() {
       }
 
       const inputState = input.state;
+      if (inputState.pauseTriggered) {
+        togglePause();
+        return;
+      }
+      if (gameState.isPaused) {
+        if (inputState.restartTriggered) {
+          restartRace();
+        }
+        return;
+      }
+
+      if (countdown.goFadeTimer > 0) {
+        countdown.goFadeTimer = Math.max(0, countdown.goFadeTimer - dt);
+        if (countdown.goFadeTimer === 0) {
+          hud.hideCountdown();
+        }
+      }
+
       if (inputState.nextCharacterTriggered) {
         cycleCharacter();
       }
@@ -434,6 +484,7 @@ async function bootstrap() {
       }
     },
     render: (_alpha, fps) => {
+      if (gameState.isPaused) return;
       renderer.render(
         ctx,
         track,

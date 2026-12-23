@@ -9,7 +9,15 @@ import { PortraitController } from './PortraitController.js';
 const LED_COUNT = 16;
 
 export class HudController {
-  constructor({ onToggleMute, onRestart, onSwitchPilot, onBackToEditor, onNextRound } = {}) {
+  constructor({
+    onToggleMute,
+    onTogglePause,
+    onResume,
+    onRestart,
+    onSwitchPilot,
+    onBackToEditor,
+    onNextRound,
+  } = {}) {
     this.el = {
       speed: document.getElementById('hud-speed'),
       gear: document.getElementById('hud-gear'),
@@ -27,8 +35,15 @@ export class HudController {
       muteBtn: document.getElementById('hud-mute-btn'),
       muteIcon: document.getElementById('hud-mute-icon'),
       muteLabel: document.getElementById('hud-mute-label'),
+      pauseBtn: document.getElementById('hud-pause-btn'),
       backEditorBtn: document.getElementById('hud-back-editor-btn'),
       changePilotBtn: document.getElementById('hud-change-pilot-btn'),
+      pauseOverlay: document.getElementById('hud-pause-overlay'),
+      pauseContext: document.getElementById('hud-pause-context'),
+      resumeBtn: document.getElementById('hud-resume-btn'),
+      pauseRestartBtn: document.getElementById('hud-pause-restart-btn'),
+      pauseEditorBtn: document.getElementById('hud-pause-editor-btn'),
+      pauseTitleBtn: document.getElementById('hud-pause-title-btn'),
       timeOver: document.getElementById('hud-timeover'),
       endCard: document.getElementById('hud-end-card'),
       endBadge: document.getElementById('hud-end-badge'),
@@ -65,11 +80,30 @@ export class HudController {
       });
     }
 
-    if (this.el.restartBtn && onRestart) {
-      this.el.restartBtn.addEventListener('click', () => {
-        onRestart();
-        this.el.restartBtn.blur();
+    if (this.el.pauseBtn && onTogglePause) {
+      this.el.pauseBtn.addEventListener('click', () => {
+        onTogglePause();
+        this.el.pauseBtn.blur();
       });
+    }
+
+    if (this.el.resumeBtn && onResume) {
+      this.el.resumeBtn.addEventListener('click', () => {
+        onResume();
+        this.el.resumeBtn.blur();
+      });
+    }
+
+    if (onRestart) {
+      const bindRestart = (btn) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+          onRestart();
+          btn.blur();
+        });
+      };
+      bindRestart(this.el.restartBtn);
+      bindRestart(this.el.pauseRestartBtn);
     }
 
     if (onSwitchPilot) {
@@ -82,6 +116,7 @@ export class HudController {
       };
       bindSwitch(this.el.switchPilotBtn);
       bindSwitch(this.el.changePilotBtn);
+      bindSwitch(this.el.pauseTitleBtn);
     }
 
     if (this.el.nextRoundBtn && onNextRound) {
@@ -101,6 +136,21 @@ export class HudController {
       };
       bindEditor(this.el.backEditorBtn);
       bindEditor(this.el.endEditorBtn);
+      bindEditor(this.el.pauseEditorBtn);
+    }
+  }
+
+  setPaused(isPaused, contextText = '') {
+    if (this.el.pauseOverlay) {
+      this.el.pauseOverlay.hidden = !isPaused;
+    }
+    if (isPaused && this.el.pauseContext && contextText) {
+      this.el.pauseContext.textContent = contextText;
+    }
+    if (this.el.status && isPaused) {
+      this._cache.status = 'PAUSED';
+      this.el.status.textContent = 'PAUSED';
+      this.el.status.className = 'hud-badge hud-badge--warn';
     }
   }
 
@@ -108,6 +158,7 @@ export class HudController {
     const show = Boolean(enabled);
     if (this.el.backEditorBtn) this.el.backEditorBtn.hidden = !show;
     if (this.el.endEditorBtn) this.el.endEditorBtn.hidden = !show;
+    if (this.el.pauseEditorBtn) this.el.pauseEditorBtn.hidden = !show;
   }
 
   setCharacter(character) {

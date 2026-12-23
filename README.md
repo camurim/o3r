@@ -77,6 +77,7 @@ o3r/
 | Virar à esquerda | `A` ou `←` |
 | Virar à direita | `D` ou `→` |
 | Provocação (quebra da 4ª parede olhando para trás + balão de fala por 1.5s) | `Q` ou `Espaço` |
+| Pausar / Retomar corrida (Menu de Pausa e retorno à Tela de Título) | `ESC` ou `P` |
 | Reiniciar corrida | `R` |
 | Alternar piloto (`Dick Bigodista` → `Mumú Roncador` → `Momó Rocha`) | `C` |
 | Testar expressões do piloto na HUD (debug: `SELECT`, `NEUTRAL`, `ANGRY`, `LAUGH`, `WIN`, `LOSE`) | `1` a `6` |

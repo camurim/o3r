@@ -87,6 +87,15 @@
               <div class="hud-top-right-col">
                 <div class="hud-top-right">
                   <button
+                    id="hud-pause-btn"
+                    class="mute-btn mute-btn--pause"
+                    type="button"
+                    title="Pausar corrida (ESC ou P)"
+                  >
+                    <span class="mute-icon" aria-hidden="true">⏸</span>
+                    <span class="mute-label">PAUSA</span>
+                  </button>
+                  <button
                     id="hud-back-editor-btn"
                     class="mute-btn mute-btn--editor"
                     type="button"
@@ -186,6 +195,29 @@
                   </div>
                 </div>
                 <div id="hud-rpm-bars" class="rpm-leds" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <!-- Pause Menu Overlay -->
+            <div id="hud-pause-overlay" class="timeover-overlay pause-overlay" hidden role="dialog" aria-modal="true" aria-label="Menu de Pausa">
+              <div class="timeover-card pause-card">
+                <span class="end-badge pause-badge">JOGO PAUSADO</span>
+                <h2 class="timeover-title pause-title">PAUSA</h2>
+                <p id="hud-pause-context" class="end-subtitle">RODOVIA DO EXPEDIENTE • DICK BIGODISTA</p>
+                <div class="pause-actions">
+                  <button id="hud-resume-btn" class="restart-btn restart-btn--next" type="button">
+                    CONTINUAR CORRIDA (ESC / P)
+                  </button>
+                  <button id="hud-pause-restart-btn" class="restart-btn" type="button">
+                    REINICIAR CORRIDA (R)
+                  </button>
+                  <button id="hud-pause-editor-btn" class="switch-pilot-btn switch-pilot-btn--editor" type="button" hidden>
+                    VOLTAR AO EDITOR DE PISTAS
+                  </button>
+                  <button id="hud-pause-title-btn" class="switch-pilot-btn" type="button">
+                    TELA DE TÍTULO / MENU PRINCIPAL
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -419,6 +451,10 @@
         <div class="control-group">
           <span class="control-label">PROVOCAR</span>
           <kbd>Q</kbd><span class="control-sep">/</span><kbd>ESPAÇO</kbd>
+        </div>
+        <div class="control-group">
+          <span class="control-label">PAUSA</span>
+          <kbd>ESC</kbd><span class="control-sep">/</span><kbd>P</kbd>
         </div>
         <div class="control-group">
           <span class="control-label">REINICIAR</span>

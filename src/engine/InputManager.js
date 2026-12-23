@@ -14,6 +14,8 @@ const KEY_MAP = Object.freeze({
   Space: 'taunt',
   KeyQ: 'taunt',
   KeyR: 'restart',
+  KeyP: 'pause',
+  Escape: 'pause',
   KeyC: 'nextCharacter',
   Digit1: 'face1',
   Numpad1: 'face1',
@@ -90,6 +92,7 @@ export class InputManager {
       brake: this._isActionPressed('brake'),
       tauntTriggered: this.consumeJustPressed('taunt'),
       restartTriggered: this.consumeJustPressed('restart'),
+      pauseTriggered: this.consumeJustPressed('pause'),
       nextCharacterTriggered: this.consumeJustPressed('nextCharacter'),
       faceDebugSlot,
     };

@@ -423,6 +423,11 @@ body {
   height: 24px;
 }
 
+.mute-btn--pause {
+  color: var(--sunset-gold);
+  border-color: rgba(255, 158, 44, 0.6);
+}
+
 .mute-btn--pilot {
   color: var(--sunset-gold);
   border-color: rgba(255, 158, 44, 0.55);
@@ -1023,6 +1028,44 @@ body {
 .restart-btn--next {
   background: linear-gradient(135deg, var(--electric-cyan) 0%, var(--sunset-gold) 100%);
   box-shadow: 0 0 24px rgba(0, 212, 255, 0.6);
+}
+
+/* Menu de Pausa */
+.pause-overlay {
+  z-index: 6;
+}
+
+.pause-card {
+  width: min(90%, 420px);
+  border-color: var(--electric-cyan);
+  box-shadow:
+    0 0 0 1px rgba(255, 158, 44, 0.45),
+    0 0 38px rgba(0, 212, 255, 0.42);
+}
+
+.pause-badge {
+  background: rgba(0, 212, 255, 0.18);
+  border-color: var(--electric-cyan);
+  color: var(--electric-cyan);
+}
+
+.pause-title {
+  color: var(--sunset-gold);
+  text-shadow:
+    0 3px 0 #3f1545,
+    0 0 22px rgba(255, 158, 44, 0.72);
+}
+
+.pause-actions {
+  margin-top: 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.58rem;
+}
+
+.pause-actions .restart-btn,
+.pause-actions .switch-pilot-btn {
+  width: 100%;
 }
 
 .hud-panel--tach {
