@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from './config/constants.js';
+import { ALL_TRACK_SPRITES } from './config/sprites.js';
 import { AssetLoader } from './engine/AssetLoader.js';
 import { GameLoop } from './engine/GameLoop.js';
 import { InputManager } from './engine/InputManager.js';
@@ -8,6 +9,7 @@ import { RoadRenderer } from './render/RoadRenderer.js';
 import { HudController } from './ui/HudController.js';
 import { Player } from './world/Player.js';
 import { TrackBuilder } from './world/TrackBuilder.js';
+import { TrafficManager } from './world/TrafficManager.js';
 
 const PLAYER_VEHICLE_PREFIX = 'dickbigodista';
 
@@ -24,6 +26,7 @@ async function bootstrap() {
   const input = new InputManager();
   const sound = new SoundManager();
   const track = new TrackBuilder().buildTestTrack();
+  const traffic = new TrafficManager();
   const player = new Player();
   const background = new ParallaxBackground(canvas.width, canvas.height);
   const renderer = new RoadRenderer(canvas.width, canvas.height);
@@ -38,10 +41,16 @@ async function bootstrap() {
 
   const assets = new AssetLoader('./cars');
 
-  // Inicia o loop imediatamente (com fallback seguro) e ativa os sprites assim que carregarem
+  // Carrega sprites do carro do jogador e catálogo de cenário/rivais em paralelo
   let vehicleBundle = null;
+  let sceneryBundle = null;
+
   assets.loadVehicleSprites(PLAYER_VEHICLE_PREFIX).then((bundle) => {
     vehicleBundle = bundle;
+  });
+
+  assets.loadSceneryCatalog(ALL_TRACK_SPRITES).then((bundle) => {
+    sceneryBundle = bundle;
   });
 
   input.attach();
@@ -49,10 +58,11 @@ async function bootstrap() {
   const loop = new GameLoop({
     step: GAME_CONFIG.STEP,
     update: (dt) => {
+      traffic.update(dt, track, player);
       player.update(dt, input.state, track, sound);
     },
     render: (_alpha, fps) => {
-      renderer.render(ctx, track, player, background, vehicleBundle);
+      renderer.render(ctx, track, player, background, vehicleBundle, sceneryBundle);
       hud.update(player, fps);
     },
   });

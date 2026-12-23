@@ -71,6 +71,16 @@ export class SoundManager {
     this._tone(ctx, 660, ctx.currentTime, 0.05, 'triangle', 0.07);
   }
 
+  playCollision() {
+    if (this.muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    this._tone(ctx, 145, now, 0.14, 'sawtooth', 0.12);
+    this._tone(ctx, 88, now + 0.05, 0.18, 'square', 0.1);
+  }
+
   _ensureContext() {
     if (typeof window === 'undefined') return null;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;

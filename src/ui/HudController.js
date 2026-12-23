@@ -118,6 +118,9 @@ export class HudController {
     if (player.isTimeOver) {
       statusText = 'TIME OVER';
       statusClass = 'hud-badge hud-badge--danger';
+    } else if (player.crashTimer > 0) {
+      statusText = 'CRASH!';
+      statusClass = 'hud-badge hud-badge--danger';
     } else if (player.isTaunting) {
       statusText = 'TAUNT! (_LB_)';
       statusClass = 'hud-badge hud-badge--turbo';

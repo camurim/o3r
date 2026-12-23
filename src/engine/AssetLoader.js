@@ -21,6 +21,7 @@ export class AssetLoader {
   constructor(basePath = './cars') {
     this.basePath = basePath.replace(/\/+$/, '');
     this.vehicles = new Map();
+    this.scenery = new Map();
   }
 
   /**
@@ -122,6 +123,56 @@ export class AssetLoader {
 
   getVehicle(prefix) {
     return this.vehicles.get(prefix) || null;
+  }
+
+  /**
+   * Carrega o catálogo de cenário, obstáculos e carros rivais em public/assets/.
+   * Arquivos ainda não adicionados permanecem como null para ativar placeholders geométricos.
+   *
+   * @param {Record<string, { id: string, src: string }>} catalog
+   * @param {object} [options]
+   * @param {number} [options.maxWidth=512]
+   */
+  async loadSceneryCatalog(catalog, { maxWidth = 512 } = {}) {
+    const entries = Object.values(catalog);
+    const results = await Promise.allSettled(
+      entries.map((def) =>
+        this._loadImage(def.src).then((img) => ({
+          id: def.id,
+          asset: this._optimizeImage(img, maxWidth),
+        })),
+      ),
+    );
+
+    let loaded = 0;
+    const pending = [];
+
+    results.forEach((result, idx) => {
+      const def = entries[idx];
+      if (result.status === 'fulfilled') {
+        this.scenery.set(def.id, result.value.asset);
+        loaded += 1;
+      } else {
+        this.scenery.set(def.id, null);
+        pending.push(def.src);
+      }
+    });
+
+    if (loaded === entries.length) {
+      console.info(`[AssetLoader] Cenário e rivais prontos: ${loaded}/${entries.length} imagens carregadas.`);
+    } else {
+      console.info(
+        `[AssetLoader] Cenário/rivais: ${loaded}/${entries.length} imagens customizadas carregadas; ` +
+          `${pending.length} usando placeholders geométricos @o3r_retro_arcade.`,
+      );
+    }
+
+    return {
+      loaded,
+      total: entries.length,
+      pending,
+      getImage: (id) => this.scenery.get(id) || null,
+    };
   }
 
   _loadImage(url) {

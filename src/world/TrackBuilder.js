@@ -1,6 +1,7 @@
-import { GAME_CONFIG, PLAYER_Z } from '../config/constants.js';
+import { GAME_CONFIG, MAX_SPEED, PLAYER_Z } from '../config/constants.js';
+import { SCENERY_SPRITES, SPRITE_GROUPS } from '../config/sprites.js';
 import { ROAD_COLORS } from '../config/theme.js';
-import { easeIn, easeInOut } from '../engine/math.js';
+import { easeIn, easeInOut, randomChoice, randomInt } from '../engine/math.js';
 
 export const ROAD_PRESETS = Object.freeze({
   LENGTH: { NONE: 0, SHORT: 25, MEDIUM: 50, LONG: 100 },
@@ -39,11 +40,20 @@ export class TrackBuilder {
         screen: { x: 0, y: 0, w: 0, scale: 0 },
       },
       curve,
+      sprites: [],
+      cars: [],
       fog: 1,
       clip: 0,
       looped: false,
       color: Math.floor(n / this.rumbleLength) % 2 ? ROAD_COLORS.DARK : ROAD_COLORS.LIGHT,
     });
+  }
+
+  addSprite(segmentIndex, spriteDef, offset) {
+    const seg = this.segments[segmentIndex];
+    if (seg) {
+      seg.sprites.push({ source: spriteDef, offset });
+    }
   }
 
   addRoad(enter, hold, leave, curve, y) {
@@ -169,11 +179,16 @@ export class TrackBuilder {
       };
     });
 
+    // Popula placas, vegetação, obstáculos e carros rivais lentos
+    this._populateScenery(checkpoints);
+    const cars = this._populateRivals(28);
+
     return {
       segments: this.segments,
       segmentLength: this.segmentLength,
       trackLength,
       checkpoints,
+      cars,
       findSegment: (z) => {
         const count = this.segments.length;
         const rawIndex = Math.floor(z / this.segmentLength);
@@ -181,5 +196,77 @@ export class TrackBuilder {
         return this.segments[wrappedIndex];
       },
     };
+  }
+
+  _populateScenery(checkpoints) {
+    const total = this.segments.length;
+    const { BILLBOARDS, PLANTS, OBSTACLES } = SPRITE_GROUPS;
+
+    // Billboards em sequência na reta inicial (estilo OutRun)
+    for (let n = 18; n < 130; n += 26) {
+      const bb = BILLBOARDS[Math.floor(n / 26) % BILLBOARDS.length];
+      this.addSprite(n, bb, -1.25);
+    }
+
+    // Par de billboards marcando cada checkpoint
+    for (const cp of checkpoints) {
+      const idx = Math.max(0, cp.segmentIndex - 2);
+      this.addSprite(idx, SCENERY_SPRITES.BILLBOARD_O3R, -1.2);
+      this.addSprite(idx, SCENERY_SPRITES.BILLBOARD_O3R, 1.2);
+    }
+
+    // Palmeiras próximas à reta inicial (lado direito)
+    for (let n = 12; n < 180; n += 6) {
+      this.addSprite(n, SCENERY_SPRITES.PALM_TREE, 1.15 + Math.random() * 0.45);
+      if (n % 12 === 0) {
+        this.addSprite(n, SCENERY_SPRITES.PALM_TREE, 2.0 + Math.random() * 1.4);
+      }
+    }
+
+    // Vegetação variada + billboards distribuídos ao longo de todo o circuito
+    for (let n = 140; n < total - 20; n += 5) {
+      const side = n % 10 === 0 ? -1 : 1;
+      const plant = randomChoice(PLANTS);
+      this.addSprite(n, plant, side * (1.25 + Math.random() * 2.2));
+
+      if (n % 55 === 0) {
+        this.addSprite(n, randomChoice(BILLBOARDS), -side * 1.22);
+      }
+
+      // Obstáculos ocasionais bem próximos ao acostamento (penalizam sair da pista)
+      if (n % 35 === 0) {
+        this.addSprite(n + randomInt(0, 2), randomChoice(OBSTACLES), side * 1.18);
+      }
+    }
+  }
+
+  _populateRivals(count) {
+    const cars = [];
+    const total = this.segments.length;
+    const { RIVALS } = SPRITE_GROUPS;
+
+    for (let i = 0; i < count; i++) {
+      // Espalha rivais evitando os primeiros 25 segmentos para largada limpa
+      const segIndex = 25 + Math.floor(((total - 40) / count) * i) + randomInt(-4, 4);
+      const clampedSeg = Math.max(20, Math.min(total - 10, segIndex));
+      const z = clampedSeg * this.segmentLength;
+      const sprite = randomChoice(RIVALS);
+      const offset = randomChoice([-0.68, 0, 0.68]) + (Math.random() * 0.14 - 0.07);
+      const speed = MAX_SPEED * (sprite.speedFactor + Math.random() * 0.12);
+
+      const car = {
+        id: i + 1,
+        offset,
+        z,
+        percent: 0,
+        sprite,
+        speed,
+      };
+
+      this.segments[clampedSeg].cars.push(car);
+      cars.push(car);
+    }
+
+    return cars;
   }
 }

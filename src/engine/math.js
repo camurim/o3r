@@ -30,6 +30,26 @@ export function percentRemaining(n, total) {
   return (n % total) / total;
 }
 
+export function randomInt(min, max) {
+  return Math.round(lerp(min, max, Math.random()));
+}
+
+export function randomChoice(options) {
+  return options[randomInt(0, options.length - 1)];
+}
+
+/**
+ * 1D horizontal bounding-box overlap check for arcade road collisions.
+ */
+export function overlap(x1, w1, x2, w2, percent = 1) {
+  const half = percent / 2;
+  const min1 = x1 - w1 * half;
+  const max1 = x1 + w1 * half;
+  const min2 = x2 - w2 * half;
+  const max2 = x2 + w2 * half;
+  return !(max1 < min2 || min1 > max2);
+}
+
 /**
  * Wraps a value cleanly inside [0, max).
  */

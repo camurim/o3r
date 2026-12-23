@@ -1,20 +1,22 @@
 import { CAMERA_DEPTH, GAME_CONFIG, PLAYER_Z } from '../config/constants.js';
 import { PALETTE, ROAD_COLORS } from '../config/theme.js';
 import { exponentialFog, lerp, percentRemaining, project } from '../engine/math.js';
+import { SceneryRenderer } from './SceneryRenderer.js';
 
 /**
- * Pseudo-3D road segment renderer + stylized retro arcade player vehicle.
+ * Pseudo-3D road segment renderer + scenery/rivals painter's pass + player vehicle.
  * Implements segment projection, hill clipping (maxy), rumble strips,
- * dashed lanes, and exponential horizon fog.
+ * dashed lanes, exponential horizon fog, and back-to-front object rendering.
  */
 export class RoadRenderer {
   constructor(width, height) {
     this.width = width;
     this.height = height;
     this.dustTimer = 0;
+    this.sceneryRenderer = new SceneryRenderer();
   }
 
-  render(ctx, track, player, background, vehicleBundle = null) {
+  render(ctx, track, player, background, vehicleBundle = null, sceneryBundle = null) {
     const { width, height } = this;
     const { ROAD_WIDTH, CAMERA_HEIGHT, DRAW_DISTANCE, FOG_DENSITY, LANES } = GAME_CONFIG;
 
@@ -25,8 +27,17 @@ export class RoadRenderer {
     const playerPercent = percentRemaining(player.position + PLAYER_Z, track.segmentLength);
     const playerY = lerp(playerSegment.p1.world.y, playerSegment.p2.world.y, playerPercent);
 
-    // 1. Render multi-layer sunset parallax background
+    // Tremor sutil de câmera durante colisão
+    const shakeX = player.crashTimer > 0 ? (Math.random() - 0.5) * 14 * (player.crashTimer / 0.45) : 0;
+    const shakeY = player.crashTimer > 0 ? (Math.random() - 0.5) * 10 * (player.crashTimer / 0.45) : 0;
+
+    ctx.save();
     ctx.clearRect(0, 0, width, height);
+    if (shakeX || shakeY) {
+      ctx.translate(shakeX, shakeY);
+    }
+
+    // 1. Render multi-layer sunset parallax background
     background.render(ctx, player, playerY);
 
     // 2. Project and draw road segments from near to far with hill clipping
@@ -93,9 +104,62 @@ export class RoadRenderer {
       maxY = segment.p1.screen.y;
     }
 
-    // 3. Draw player vehicle sprite (or procedural fallback if sprites are unavailable)
+    // 3. Back-to-front painter's pass: rival cars, billboards, trees & obstacles
+    for (let n = DRAW_DISTANCE - 1; n > 0; n--) {
+      const segment = track.segments[(baseSegment.index + n) % segmentCount];
+
+      // Carros rivais na pista
+      for (let i = 0; i < segment.cars.length; i++) {
+        const car = segment.cars[i];
+        const spriteScale = lerp(segment.p1.screen.scale, segment.p2.screen.scale, car.percent);
+        const spriteX =
+          lerp(segment.p1.screen.x, segment.p2.screen.x, car.percent) +
+          (spriteScale * car.offset * ROAD_WIDTH * width) / 2;
+        const spriteY = lerp(segment.p1.screen.y, segment.p2.screen.y, car.percent);
+
+        this.sceneryRenderer.drawSprite(
+          ctx,
+          width,
+          ROAD_WIDTH,
+          car.sprite,
+          spriteScale,
+          spriteX,
+          spriteY,
+          -0.5,
+          -1,
+          segment.clip,
+          sceneryBundle,
+        );
+      }
+
+      // Placas, árvores e obstáculos de acostamento
+      for (let i = 0; i < segment.sprites.length; i++) {
+        const sprite = segment.sprites[i];
+        const spriteScale = segment.p1.screen.scale;
+        const spriteX = segment.p1.screen.x + (spriteScale * sprite.offset * ROAD_WIDTH * width) / 2;
+        const spriteY = segment.p1.screen.y;
+
+        this.sceneryRenderer.drawSprite(
+          ctx,
+          width,
+          ROAD_WIDTH,
+          sprite.source,
+          spriteScale,
+          spriteX,
+          spriteY,
+          sprite.offset < 0 ? -1 : 0,
+          -1,
+          segment.clip,
+          sceneryBundle,
+        );
+      }
+    }
+
+    // 4. Draw player vehicle sprite (or procedural fallback if sprites are unavailable)
     const hillSlope = playerSegment.p2.world.y - playerSegment.p1.world.y;
     this.drawPlayer(ctx, player, hillSlope, vehicleBundle);
+
+    ctx.restore();
   }
 
   drawPolygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {

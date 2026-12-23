@@ -1,5 +1,8 @@
 import { GAME_CONFIG, PHYSICS, PLAYER_Z } from '../config/constants.js';
-import { accelerate, clamp, wrap } from '../engine/math.js';
+import { SPRITE_BASE_SCALE } from '../config/sprites.js';
+import { accelerate, clamp, overlap, wrap } from '../engine/math.js';
+
+const PLAYER_COLLISION_WIDTH = 80 * SPRITE_BASE_SCALE;
 
 const TAUNT_DURATION_SECONDS = 1.5;
 const INITIAL_TIME_SECONDS = 45.0;
@@ -53,6 +56,7 @@ export class Player {
     this.tauntQuote = '';
     this.isBraking = false;
     this.isOffRoad = false;
+    this.crashTimer = 0;
 
     // Parallax horizontal scroll offsets (0..1)
     this.skyOffset = 0;
@@ -131,6 +135,10 @@ export class Player {
       this.checkpointFlashTimer = Math.max(0, this.checkpointFlashTimer - dt);
     }
 
+    if (this.crashTimer > 0) {
+      this.crashTimer = Math.max(0, this.crashTimer - dt);
+    }
+
     // Inicia o cronômetro assim que o jogador acelera pela primeira vez
     if (!this.raceStarted && input.accelerate && !this.isTimeOver) {
       this.raceStarted = true;
@@ -193,10 +201,40 @@ export class Player {
       this.speed = accelerate(this.speed, PHYSICS.DECEL, dt);
     }
 
-    // Off-road drag
+    // Off-road drag + colisão com placas, árvores e obstáculos de acostamento
     this.isOffRoad = this.x < -1 || this.x > 1;
-    if (this.isOffRoad && this.speed > PHYSICS.OFF_ROAD_LIMIT) {
-      this.speed = accelerate(this.speed, PHYSICS.OFF_ROAD_DECEL, dt);
+    if (this.isOffRoad) {
+      if (this.speed > PHYSICS.OFF_ROAD_LIMIT) {
+        this.speed = accelerate(this.speed, PHYSICS.OFF_ROAD_DECEL, dt);
+      }
+
+      for (let i = 0; i < playerSegment.sprites.length; i++) {
+        const sprite = playerSegment.sprites[i];
+        if (!sprite.source.collidable) continue;
+
+        const spriteW = sprite.source.w * SPRITE_BASE_SCALE;
+        const spriteCenter = sprite.offset + (spriteW / 2) * (sprite.offset > 0 ? 1 : -1);
+        if (overlap(this.x, PLAYER_COLLISION_WIDTH, spriteCenter, spriteW, 0.85)) {
+          this.speed = PHYSICS.MAX_SPEED / 5;
+          this.position = wrap(playerSegment.p1.world.z, -PLAYER_Z, track.trackLength);
+          this._triggerCrash(sound);
+          break;
+        }
+      }
+    }
+
+    // Colisão com carros rivais na pista (inspirado em road_racing/index.html)
+    for (let i = 0; i < playerSegment.cars.length; i++) {
+      const car = playerSegment.cars[i];
+      const carW = car.sprite.w * SPRITE_BASE_SCALE;
+      if (this.speed > car.speed) {
+        if (overlap(this.x, PLAYER_COLLISION_WIDTH, car.offset, carW, 0.8)) {
+          this.speed = car.speed * (car.speed / this.speed);
+          this.position = wrap(car.z, -PLAYER_Z, track.trackLength);
+          this._triggerCrash(sound);
+          break;
+        }
+      }
     }
 
     // Clamp bounds
@@ -254,6 +292,13 @@ export class Player {
         this.currentLapTime += dt;
       }
     }
+  }
+
+  _triggerCrash(sound) {
+    if (this.crashTimer <= 0.15 && sound) {
+      sound.playCollision();
+    }
+    this.crashTimer = 0.45;
   }
 
   _grantCheckpoint(bonusSeconds, bonusScore, sound) {

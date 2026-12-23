@@ -24,21 +24,24 @@ o3r/
 │   ├── main.js                 # Bootstrap da aplicação e ciclo de vida HMR
 │   ├── config/
 │   │   ├── constants.js        # Constantes de câmera, pista, física e parallax
+│   │   ├── sprites.js          # Catálogo de objetos de pista (placas, árvores, obstáculos e rivais)
 │   │   └── theme.js            # Paleta @o3r_retro_arcade e esquema de cores da pista
 │   ├── engine/
-│   │   ├── AssetLoader.js      # Carregador de sprites individuais em public/cars/ com fallback
+│   │   ├── AssetLoader.js      # Carregador de sprites individuais em public/cars/ e public/assets/
 │   │   ├── GameLoop.js         # Game loop com fixed timestep (rAF + delta clamping)
 │   │   ├── InputManager.js     # Controles Setas + WASD + Q/Espaço/R com proteção contra scroll/blur
 │   │   ├── SoundManager.js     # Efeitos sonoros retrô procedurais via Web Audio API + Mute
-│   │   └── math.js             # Projeção pseudo-3D, easing e neblina exponencial
+│   │   └── math.js             # Projeção pseudo-3D, easing, colisão 1D e neblina exponencial
 │   ├── render/
 │   │   ├── ParallaxBackground.js # Céu pôr do sol, sol retrô, montanhas e skyline parallax
-│   │   └── RoadRenderer.js     # Renderização de segmentos, clip de colinas, fog e carro
+│   │   ├── RoadRenderer.js     # Renderização de segmentos, clip de colinas, fog, tráfego e jogador
+│   │   └── SceneryRenderer.js  # Renderiza PNGs de public/assets/ ou placeholders geométricos
 │   ├── ui/
-│   │   └── HudController.js    # Atualização otimizada do HUD (velocidade, RPM, voltas, FPS)
+│   │   └── HudController.js    # HUD retrô (velocímetro LED, marchas, timer OutRun, balão de fala)
 │   └── world/
-│       ├── Player.js           # Física arcade (aceleração, freio, força centrífuga, off-road)
-│       └── TrackBuilder.js     # Gerador procedimental da pista de teste
+│       ├── Player.js           # Física arcade, colisões, marchas, checkpoints e provocações
+│       ├── TrackBuilder.js     # Gerador procedimental da pista, cenário e rivais
+│       └── TrafficManager.js   # IA simples e movimentação de carros rivais na pista
 └── road_racing/                # Referência técnica original (intocada)
 ```
 
