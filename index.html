@@ -31,6 +31,15 @@
         <div class="header-meta">
           <span id="hud-status" class="hud-badge">READY</span>
           <span id="hud-fps" class="fps-chip">60 FPS</span>
+          <button
+            id="fullscreen-btn"
+            class="fullscreen-btn"
+            type="button"
+            aria-pressed="false"
+            title="Alternar tela cheia"
+          >
+            ⛶ Tela Cheia
+          </button>
         </div>
       </header>
 
@@ -460,11 +469,11 @@
           <span class="control-label">REINICIAR</span>
           <kbd>R</kbd>
         </div>
-        <div class="control-group">
-          <span class="control-label">PILOTO</span>
+        <div class="control-group" data-debug-only>
+          <span class="control-label">PILOTO (DEBUG)</span>
           <kbd>C</kbd>
         </div>
-        <div class="control-group">
+        <div class="control-group" data-debug-only>
           <span class="control-label">ROSTO (DEBUG)</span>
           <kbd>1</kbd><span class="control-sep">-</span><kbd>6</kbd>
         </div>

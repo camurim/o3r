@@ -31,27 +31,30 @@ body {
   background: radial-gradient(circle at 50% 15%, #3d1d6b 0%, var(--twilight-purple) 45%, var(--deep-night) 100%);
   color: var(--text-main);
   font-family: var(--font-ui);
-  overflow-x: hidden;
+  overflow: hidden;
 }
 
 .arcade-shell {
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 0.7rem;
-  padding: 0.8rem 1.25rem 0.95rem;
+  gap: clamp(0.32rem, 0.8vh, 0.65rem);
+  padding: clamp(0.35rem, 0.9vh, 0.75rem) clamp(0.6rem, 1.4vw, 1.25rem);
 }
 
 /* Header / Marquee */
 .arcade-header {
   width: 100%;
   max-width: 1280px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
   flex-wrap: wrap;
 }
 
@@ -145,18 +148,52 @@ body {
   color: var(--text-muted);
 }
 
+.fullscreen-btn {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.3rem 0.68rem;
+  border-radius: 6px;
+  background: var(--panel-bg);
+  border: 1.5px solid rgba(0, 212, 255, 0.55);
+  color: var(--electric-cyan);
+  box-shadow: 0 3px 12px rgba(10, 4, 24, 0.5);
+  transition: transform 100ms ease, border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.fullscreen-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--sunset-gold);
+  color: var(--sunset-gold);
+  background: rgba(43, 27, 78, 0.92);
+}
+
+.fullscreen-btn.is-active {
+  border-color: var(--retro-magenta);
+  color: #ffd1e6;
+  background: rgba(255, 46, 136, 0.22);
+}
+
 /* Responsive Stage & Canvas */
 .stage-wrapper {
   width: 100%;
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  container-type: size;
 }
 
 .cabinet-frame {
   position: relative;
-  width: min(100%, 1240px, calc((100dvh - 150px) * 16 / 9));
+  width: min(100cqw, 1280px, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
   aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
@@ -166,6 +203,39 @@ body {
     0 0 0 1px rgba(0, 212, 255, 0.25),
     0 18px 50px rgba(8, 3, 20, 0.8),
     0 0 36px rgba(255, 46, 136, 0.25);
+}
+
+/* Fullscreen Mode (estilo Crab Boxing: maximiza área de jogo sem bordas extras) */
+body.is-fullscreen .arcade-shell {
+  padding: 0.35rem 0.6rem;
+  gap: 0.35rem;
+}
+
+body.is-fullscreen .arcade-header {
+  max-width: none;
+}
+
+body.is-fullscreen .brand-subtitle {
+  display: none;
+}
+
+body.is-fullscreen .brand-tag {
+  font-size: 1.15rem;
+  padding: 0.14rem 0.5rem;
+}
+
+body.is-fullscreen .brand-title {
+  font-size: 1.15rem;
+}
+
+body.is-fullscreen .controls-bar {
+  display: none;
+}
+
+body.is-fullscreen .cabinet-frame {
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
+  border-radius: 6px;
 }
 
 .game-canvas {
@@ -1366,11 +1436,13 @@ body {
 
 .select-panel {
   width: min(100%, 900px);
+  max-height: 100%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0.5rem, 1.25vw, 0.9rem);
-  padding: clamp(0.75rem, 1.5vw, 1.15rem) clamp(0.9rem, 2vw, 1.5rem);
+  gap: clamp(0.35rem, 1vh, 0.85rem);
+  padding: clamp(0.5rem, 1.2vh, 1.05rem) clamp(0.75rem, 1.8vw, 1.4rem);
   border-radius: 14px;
   background: linear-gradient(180deg, rgba(43, 27, 78, 0.94) 0%, rgba(20, 11, 41, 0.96) 100%);
   border: 2px solid var(--sunset-gold);
@@ -2293,12 +2365,13 @@ body {
 .controls-bar {
   width: 100%;
   max-width: 1280px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 1.25rem;
-  padding: 0.45rem 1rem;
+  gap: 0.45rem 0.95rem;
+  padding: 0.36rem 0.8rem;
   border-radius: 8px;
   background: rgba(20, 11, 41, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -2307,31 +2380,32 @@ body {
 .control-group {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.28rem;
+  white-space: nowrap;
 }
 
 .control-label {
-  font-size: 0.73rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   color: var(--text-muted);
-  margin-right: 0.1rem;
+  margin-right: 0.08rem;
 }
 
 .control-sep {
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.74rem;
 }
 
 kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.7rem;
-  height: 1.6rem;
-  padding: 0 0.4rem;
+  min-width: 1.5rem;
+  height: 1.42rem;
+  padding: 0 0.34rem;
   font-family: var(--font-ui);
-  font-size: 0.76rem;
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--text-main);
   background: linear-gradient(180deg, #3c266d 0%, #241545 100%);
@@ -2339,6 +2413,110 @@ kbd {
   border-bottom-width: 3px;
   border-radius: 5px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Ajustes compactos para telas mais baixas (ex: 1360x768, 1280x720, notebooks) */
+@media (max-height: 820px) {
+  .brand-tag {
+    font-size: 1.25rem;
+    padding: 0.18rem 0.58rem;
+  }
+
+  .brand-title {
+    font-size: clamp(1rem, 1.8vw, 1.35rem);
+  }
+
+  .brand-subtitle {
+    font-size: 0.65rem;
+    margin-top: 0.05rem;
+  }
+
+  .select-overlay {
+    padding: 0.45rem 0.65rem;
+  }
+
+  .select-title {
+    font-size: clamp(1.15rem, 2.3vw, 1.65rem);
+  }
+
+  .select-kicker {
+    font-size: 0.62rem;
+    margin-bottom: 0.05rem;
+  }
+
+  .mode-btn {
+    padding: 0.34rem 0.55rem;
+  }
+
+  .char-card {
+    padding: 0.52rem 0.48rem 0.48rem;
+    gap: 0.24rem;
+  }
+
+  .char-portrait-wrap {
+    width: clamp(54px, 6.2vw, 76px);
+  }
+
+  .char-car-wrap {
+    width: clamp(64px, 7.2vw, 90px);
+  }
+
+  .char-card-name {
+    font-size: clamp(0.84rem, 1.3vw, 1.04rem);
+  }
+
+  .char-card-car {
+    font-size: 0.66rem;
+  }
+
+  .select-tracks-grid {
+    max-height: 118px;
+    gap: 0.38rem;
+  }
+
+  .track-option {
+    padding: 0.38rem 0.62rem;
+  }
+
+  .select-start-btn,
+  .select-editor-btn {
+    padding: 0.48rem 1.35rem;
+    font-size: clamp(0.82rem, 1.35vw, 0.98rem);
+  }
+
+  .select-hint {
+    font-size: 0.68rem;
+  }
+
+  .timeover-card {
+    max-height: 96%;
+    overflow-y: auto;
+  }
+}
+
+@media (max-height: 680px) {
+  .brand-subtitle {
+    display: none;
+  }
+
+  .controls-bar {
+    gap: 0.3rem 0.65rem;
+    padding: 0.26rem 0.55rem;
+  }
+
+  .control-label {
+    font-size: 0.62rem;
+  }
+
+  kbd {
+    min-width: 1.35rem;
+    height: 1.28rem;
+    font-size: 0.64rem;
+  }
+
+  .select-tracks-grid {
+    max-height: 92px;
+  }
 }
 
 @keyframes pulse-danger {

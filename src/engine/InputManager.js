@@ -1,8 +1,10 @@
+import { IS_DEBUG_BUILD } from '../config/constants.js';
+
 /**
  * Keyboard input manager supporting Arrow keys and WASD.
  * Prevents page scrolling on navigation keys and resets state on window blur.
  */
-const KEY_MAP = Object.freeze({
+const BASE_KEY_MAP = {
   ArrowLeft: 'left',
   KeyA: 'left',
   ArrowRight: 'right',
@@ -16,6 +18,9 @@ const KEY_MAP = Object.freeze({
   KeyR: 'restart',
   KeyP: 'pause',
   Escape: 'pause',
+};
+
+const DEBUG_KEY_MAP = {
   KeyC: 'nextCharacter',
   Digit1: 'face1',
   Numpad1: 'face1',
@@ -29,7 +34,11 @@ const KEY_MAP = Object.freeze({
   Numpad5: 'face5',
   Digit6: 'face6',
   Numpad6: 'face6',
-});
+};
+
+const KEY_MAP = Object.freeze(
+  IS_DEBUG_BUILD ? { ...BASE_KEY_MAP, ...DEBUG_KEY_MAP } : BASE_KEY_MAP,
+);
 
 const PREVENT_DEFAULT_CODES = new Set([
   'ArrowUp',
@@ -79,9 +88,11 @@ export class InputManager {
 
   get state() {
     let faceDebugSlot = null;
-    for (let i = 1; i <= 6; i++) {
-      if (this.consumeJustPressed(`face${i}`)) {
-        faceDebugSlot = i;
+    if (IS_DEBUG_BUILD) {
+      for (let i = 1; i <= 6; i++) {
+        if (this.consumeJustPressed(`face${i}`)) {
+          faceDebugSlot = i;
+        }
       }
     }
 
@@ -93,7 +104,7 @@ export class InputManager {
       tauntTriggered: this.consumeJustPressed('taunt'),
       restartTriggered: this.consumeJustPressed('restart'),
       pauseTriggered: this.consumeJustPressed('pause'),
-      nextCharacterTriggered: this.consumeJustPressed('nextCharacter'),
+      nextCharacterTriggered: IS_DEBUG_BUILD ? this.consumeJustPressed('nextCharacter') : false,
       faceDebugSlot,
     };
   }

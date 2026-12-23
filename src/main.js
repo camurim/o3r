@@ -3,7 +3,7 @@ import {
   getAvailableCharacters,
   getCharacterById,
 } from './config/characters.js';
-import { GAME_CONFIG } from './config/constants.js';
+import { GAME_CONFIG, IS_DEBUG_BUILD } from './config/constants.js';
 import { ALL_TRACK_SPRITES, FACE_STATES } from './config/sprites.js';
 import { DEFAULT_TRACK_ID } from './config/tracks.js';
 import { AssetLoader } from './engine/AssetLoader.js';
@@ -60,6 +60,37 @@ async function bootstrap() {
   canvas.height = GAME_CONFIG.CANVAS_HEIGHT;
 
   const ctx = canvas.getContext('2d');
+
+  // Remove dicas de atalhos exclusivos de debug na versão release
+  if (!IS_DEBUG_BUILD) {
+    document.querySelectorAll('[data-debug-only]').forEach((el) => el.remove());
+  }
+
+  const fullscreenBtn = document.getElementById('fullscreen-btn');
+
+  const syncFullscreenButton = () => {
+    const isFs = Boolean(document.fullscreenElement);
+    document.body.classList.toggle('is-fullscreen', isFs);
+    if (fullscreenBtn instanceof HTMLButtonElement) {
+      fullscreenBtn.textContent = isFs ? '✕ Sair Tela Cheia' : '⛶ Tela Cheia';
+      fullscreenBtn.setAttribute('aria-pressed', String(isFs));
+      fullscreenBtn.classList.toggle('is-active', isFs);
+    }
+  };
+
+  if (fullscreenBtn instanceof HTMLButtonElement) {
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+      fullscreenBtn.blur();
+    });
+    document.addEventListener('fullscreenchange', syncFullscreenButton);
+    syncFullscreenButton();
+  }
+
   const input = new InputManager();
   const sound = new SoundManager();
   const trackBuilder = new TrackBuilder();
@@ -447,13 +478,15 @@ async function bootstrap() {
         }
       }
 
-      if (inputState.nextCharacterTriggered) {
-        cycleCharacter();
-      }
-      if (inputState.faceDebugSlot) {
-        const nextFace = FACE_DEBUG_SLOTS[inputState.faceDebugSlot - 1];
-        if (nextFace) {
-          hud.setFaceState(nextFace, 2200, { force: true });
+      if (IS_DEBUG_BUILD) {
+        if (inputState.nextCharacterTriggered) {
+          cycleCharacter();
+        }
+        if (inputState.faceDebugSlot) {
+          const nextFace = FACE_DEBUG_SLOTS[inputState.faceDebugSlot - 1];
+          if (nextFace) {
+            hud.setFaceState(nextFace, 2200, { force: true });
+          }
         }
       }
       if (inputState.restartTriggered) {
@@ -505,6 +538,7 @@ async function bootstrap() {
   // Clean up on Vite HMR reload
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+      document.removeEventListener('fullscreenchange', syncFullscreenButton);
       loop.stop();
       input.detach();
       characterSelect.detach();

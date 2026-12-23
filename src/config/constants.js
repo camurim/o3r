@@ -2,6 +2,9 @@
  * Core simulation, camera, road, and arcade physics constants.
  * Derived and modernized from road_racing/index.html.
  */
+/* global __O3R_DEBUG__ */
+export const IS_DEBUG_BUILD = __O3R_DEBUG__;
+
 export const GAME_CONFIG = Object.freeze({
   APP_ID: 'dev.carlosamorim.o3r',
   FPS: 60,

@@ -6,9 +6,12 @@
   "type": "module",
   "appId": "dev.carlosamorim.o3r",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode debug",
+    "dev:release": "vite --mode release",
     "run": "./scripts/run.sh",
-    "build": "vite build",
+    "build": "vite build --mode release",
+    "build:release": "vite build --mode release",
+    "build:debug": "vite build --mode debug",
     "preview": "vite preview",
     "deploy": "./scripts/deploy.sh",
     "undeploy": "./scripts/undeploy.sh"

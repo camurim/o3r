@@ -1,6 +1,7 @@
-.PHONY: install dev build-web build-linux build-windows build-go build build-all package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux run clean
+.PHONY: install dev dev-release build-web build-web-debug build-web-release build-linux build-windows build-go build build-all build-debug build-release package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux run clean
 
 GO_BIN := $(shell command -v go || echo /usr/local/go/bin/go)
+MODE ?= release
 
 install:
 	npm install
@@ -8,8 +9,17 @@ install:
 dev:
 	npm run dev
 
+dev-release:
+	npm run dev:release
+
 build-web:
-	./scripts/build-web.sh
+	O3R_BUILD_MODE=$(MODE) ./scripts/build-web.sh $(MODE)
+
+build-web-debug:
+	O3R_BUILD_MODE=debug ./scripts/build-web.sh debug
+
+build-web-release:
+	O3R_BUILD_MODE=release ./scripts/build-web.sh release
 
 build-linux: build-web
 	./scripts/build-go.sh linux
@@ -23,7 +33,13 @@ build-go:
 build: build-all
 
 build-all:
-	./scripts/build-all.sh all
+	O3R_BUILD_MODE=$(MODE) ./scripts/build-all.sh all --$(MODE)
+
+build-debug:
+	$(MAKE) build-all MODE=debug
+
+build-release:
+	$(MAKE) build-all MODE=release
 
 package:
 	./scripts/package-releases.sh all
