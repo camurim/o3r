@@ -286,14 +286,14 @@ export class RoadRenderer {
     const uphillOffset = hillSlope > 12 ? -6 : hillSlope < -12 ? 4 : 0;
     const steerShiftX = player.tiltAngle * 14;
 
-    // Escala proporcional à largura da tela mantendo a proporção do frame recortado
-    const destW = Math.round(width * 0.42);
+    // Escala proporcional à largura da tela (proporção arcade clássica para boa visibilidade da pista)
+    const destW = Math.round(width * 0.27);
     const destH = Math.round(destW * (frame.sh / frame.sw));
     const bottomTrimPx = Math.round(destH * (frame.bottomPadRatio || 0));
 
     // Posição firme no asfalto (sem bounce) para a sombra de contato e emissão de partículas
     const groundCenterX = width / 2 + steerShiftX;
-    const groundY = height - 18 + uphillOffset;
+    const groundY = height - 14 + uphillOffset;
 
     // Posição do sprite (com bounce e trepidação off-road)
     const centerX = groundCenterX + offRoadShakeX;
@@ -322,32 +322,19 @@ export class RoadRenderer {
 
     // Glow sutil de luz de freio quando o jogador freia
     if (player.isBraking) {
-      ctx.globalCompositeOperation = 'screen';
-      const brakeGlow = ctx.createRadialGradient(
-        centerX - destW * 0.22,
-        bottomY - destH * 0.36,
-        2,
-        centerX - destW * 0.22,
-        bottomY - destH * 0.36,
-        36,
-      );
-      brakeGlow.addColorStop(0, 'rgba(255, 45, 70, 0.65)');
-      brakeGlow.addColorStop(1, 'rgba(255, 45, 70, 0)');
-      ctx.fillStyle = brakeGlow;
-      ctx.fillRect(centerX - destW * 0.32, bottomY - destH * 0.48, 80, 80);
+      const glowRadius = Math.round(destW * 0.085);
+      const glowY = bottomY - destH * 0.24;
+      const glowOffsetX = destW * 0.3;
 
-      const brakeGlowR = ctx.createRadialGradient(
-        centerX + destW * 0.22,
-        bottomY - destH * 0.36,
-        2,
-        centerX + destW * 0.22,
-        bottomY - destH * 0.36,
-        36,
-      );
-      brakeGlowR.addColorStop(0, 'rgba(255, 45, 70, 0.65)');
-      brakeGlowR.addColorStop(1, 'rgba(255, 45, 70, 0)');
-      ctx.fillStyle = brakeGlowR;
-      ctx.fillRect(centerX + destW * 0.12, bottomY - destH * 0.48, 80, 80);
+      ctx.globalCompositeOperation = 'screen';
+      for (const side of [-1, 1]) {
+        const gx = centerX + side * glowOffsetX;
+        const brakeGlow = ctx.createRadialGradient(gx, glowY, 2, gx, glowY, glowRadius);
+        brakeGlow.addColorStop(0, 'rgba(255, 45, 70, 0.65)');
+        brakeGlow.addColorStop(1, 'rgba(255, 45, 70, 0)');
+        ctx.fillStyle = brakeGlow;
+        ctx.fillRect(gx - glowRadius, glowY - glowRadius, glowRadius * 2, glowRadius * 2);
+      }
     }
 
     ctx.restore();

@@ -8,7 +8,7 @@ import { PortraitController } from './PortraitController.js';
 const LED_COUNT = 16;
 
 export class HudController {
-  constructor({ onToggleMute, onRestart } = {}) {
+  constructor({ onToggleMute, onRestart, onSwitchPilot } = {}) {
     this.el = {
       speed: document.getElementById('hud-speed'),
       gear: document.getElementById('hud-gear'),
@@ -26,13 +26,16 @@ export class HudController {
       muteBtn: document.getElementById('hud-mute-btn'),
       muteIcon: document.getElementById('hud-mute-icon'),
       muteLabel: document.getElementById('hud-mute-label'),
+      changePilotBtn: document.getElementById('hud-change-pilot-btn'),
       timeOver: document.getElementById('hud-timeover'),
       endCard: document.getElementById('hud-end-card'),
       endTitle: document.getElementById('hud-end-title'),
       finalScore: document.getElementById('hud-final-score'),
       restartBtn: document.getElementById('hud-restart-btn'),
+      switchPilotBtn: document.getElementById('hud-switch-pilot-btn'),
       fps: document.getElementById('hud-fps'),
       status: document.getElementById('hud-status'),
+      brandSubtitle: document.getElementById('brand-subtitle'),
     };
 
     this._cache = {};
@@ -53,6 +56,18 @@ export class HudController {
         this.el.restartBtn.blur();
       });
     }
+
+    if (onSwitchPilot) {
+      const bindSwitch = (btn) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+          onSwitchPilot();
+          btn.blur();
+        });
+      };
+      bindSwitch(this.el.switchPilotBtn);
+      bindSwitch(this.el.changePilotBtn);
+    }
   }
 
   setCharacter(character) {
@@ -60,6 +75,10 @@ export class HudController {
     this.portrait.setCharacterName(character.name);
     if (this.el.speechSpeaker) {
       this.el.speechSpeaker.textContent = character.name.toUpperCase();
+    }
+    if (this.el.brandSubtitle) {
+      const carLabel = (character.carName || character.subtitle || '').toUpperCase();
+      this.el.brandSubtitle.textContent = `SUNSET SPRINT // ${carLabel}`;
     }
   }
 

@@ -3,35 +3,71 @@ import { FACE_SPRITE_SHEET, FACE_STATES, getFaceSpriteCell } from './sprites.js'
 /**
  * Registro centralizado de personagens jogáveis do O3R — OutOfOffice Racers.
  *
- * Para adicionar um novo piloto no futuro:
- *   1. Adicione a spritesheet 3x2 do carro em public/cars/<id>.png
- *   2. Adicione a spritesheet de rostos em public/faces/<id>.png
- *   3. Registre o objeto abaixo com available: true e (opcionalmente) ajuste
- *      WHEEL_OFFSETS[<id>] em src/config/sprites.js.
+ * Convenção de assets (grade fixa 3x2):
+ *   - Carro:  public/cars/<id>.png  (servido em ./cars/<id>.png)
+ *   - Rostos: public/faces/<id>.png (servido em ./faces/<id>.png)
  */
 export const CHARACTERS = Object.freeze([
   Object.freeze({
     id: 'dick_bigodista',
     name: 'Dick Bigodista',
+    carName: 'Fiat Uno Mean Machine',
     subtitle: 'Fiat Uno Mean Machine',
     carSpritePath: './cars/dick_bigodista.png',
     faceSpritePath: './faces/dick_bigodista.png',
     available: true,
     accentColor: '#FF9E2C',
+    quotes: Object.freeze([
+      'Sai da frente, estagiário!',
+      'Meu Uno com escada nem precisa de nitro!',
+      'Essa reunião podia ter sido um e-mail!',
+      'Tô de home office... a 240 km/h!',
+      'Com escada no teto é +50cv, chefia!',
+      'Bota no mute que eu tô passando!',
+      'O ponto bateu e eu já tô na pista!',
+    ]),
   }),
-  // Placeholder para validação da futura tela de seleção de personagens
   Object.freeze({
-    id: 'coming_soon_02',
+    id: 'mumu_roncador',
+    name: 'Mumú Roncador',
+    carName: 'Nissan Versa Conversível',
+    subtitle: 'Nissan Versa Conversível',
+    carSpritePath: './cars/mumu_roncador.png',
+    faceSpritePath: './faces/mumu_roncador.png',
+    available: true,
+    accentColor: '#00D4FF',
+    quotes: Object.freeze([
+      'Zzz... ops, acordei na curva!',
+      'Sai da frente que eu tô com sono!',
+      'Meu Versa não dorme no ponto!',
+      'Só mais cinco minutinhos... a 200 km/h!',
+      'O castor tá no copiloto, pode confiar!',
+      'Deixa eu chegar em casa pra tirar um cochilo!',
+      'Pisei no acelerador achando que era o soneca!',
+    ]),
+  }),
+  // Placeholder para validação de slots bloqueados na futura tela de seleção
+  Object.freeze({
+    id: 'coming_soon_03',
     name: 'Em breve',
+    carName: 'Veículo secreto',
     subtitle: 'Novo piloto em desenvolvimento',
     carSpritePath: null,
     faceSpritePath: null,
     available: false,
-    accentColor: '#00D4FF',
+    accentColor: '#FF2E88',
+    quotes: Object.freeze([]),
   }),
 ]);
 
 export const DEFAULT_CHARACTER_ID = 'dick_bigodista';
+
+/**
+ * Retorna apenas os personagens jogáveis cadastrados.
+ */
+export function getAvailableCharacters() {
+  return CHARACTERS.filter((char) => char.available);
+}
 
 /**
  * Retorna a definição do personagem pelo id (com fallback para o personagem padrão).

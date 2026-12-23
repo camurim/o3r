@@ -39,8 +39,12 @@ export class AssetLoader {
    *   getFrameRect: (turnState?: string, lookingBack?: boolean) => object | null
    * }>}
    */
-  async loadCharacterSpriteSheet(characterId, { maxWidth = 1920 } = {}) {
-    const url = `${this.basePath}/${characterId}.png`;
+  async loadCharacterSpriteSheet(characterId, { maxWidth = 1920, src = null } = {}) {
+    if (this.vehicles.has(characterId)) {
+      return this.vehicles.get(characterId);
+    }
+
+    const url = src || `${this.basePath}/${characterId}.png`;
     let image = null;
 
     try {
@@ -112,9 +116,13 @@ export class AssetLoader {
    */
   async loadFaceSpriteSheet(
     characterId,
-    { maxWidth = 960, cols = FACE_SPRITE_SHEET.COLS, rows = null } = {},
+    { maxWidth = 960, cols = FACE_SPRITE_SHEET.COLS, rows = null, src = null } = {},
   ) {
-    const url = `${this.facesBasePath}/${characterId}.png`;
+    if (this.faces.has(characterId)) {
+      return this.faces.get(characterId);
+    }
+
+    const url = src || `${this.facesBasePath}/${characterId}.png`;
     let image = null;
     let resolvedRows = rows || FACE_SPRITE_SHEET.ROWS;
 
@@ -173,16 +181,30 @@ export class AssetLoader {
 
   /**
    * Carrega em paralelo o carro (public/cars/<characterId>.png) e os rostos
-   * (public/faces/<characterId>.png) de um personagem.
+   * (public/faces/<characterId>.png) de um personagem (aceita id ou objeto de CHARACTERS).
    *
-   * @param {string} characterId
+   * @param {string | { id: string, carSpritePath?: string, faceSpritePath?: string }} characterOrId
    */
-  async loadCharacterAssets(characterId) {
+  async loadCharacterAssets(characterOrId) {
+    const isObj = characterOrId && typeof characterOrId === 'object';
+    const characterId = isObj ? characterOrId.id : characterOrId;
+    const carSrc = isObj ? characterOrId.carSpritePath : null;
+    const faceSrc = isObj ? characterOrId.faceSpritePath : null;
+
     const [vehicle, face] = await Promise.all([
-      this.loadCharacterSpriteSheet(characterId),
-      this.loadFaceSpriteSheet(characterId),
+      this.loadCharacterSpriteSheet(characterId, { src: carSrc }),
+      this.loadFaceSpriteSheet(characterId, { src: faceSrc }),
     ]);
     return { characterId, vehicle, face };
+  }
+
+  /**
+   * Pré-carrega carro e rostos de múltiplos personagens em paralelo para troca instantânea.
+   *
+   * @param {Array<string | { id: string, carSpritePath?: string, faceSpritePath?: string }>} characters
+   */
+  async preloadCharacters(characters) {
+    return Promise.all(characters.map((char) => this.loadCharacterAssets(char)));
   }
 
   /**

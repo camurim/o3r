@@ -19,7 +19,7 @@
           <span class="brand-tag">O3R</span>
           <div class="brand-titles">
             <h1 class="brand-title">OUT OF OFFICE RACERS</h1>
-            <p class="brand-subtitle">SUNSET SPRINT // FIAT UNO MEAN MACHINE</p>
+            <p id="brand-subtitle" class="brand-subtitle">SUNSET SPRINT // FIAT UNO MEAN MACHINE</p>
           </div>
         </div>
         <div class="header-meta">
@@ -29,7 +29,7 @@
       </header>
 
       <main class="stage-wrapper">
-        <div class="cabinet-frame">
+        <div id="cabinet-frame" class="cabinet-frame is-select-screen">
           <canvas
             id="game-canvas"
             class="game-canvas"
@@ -77,8 +77,16 @@
                 </div>
               </div>
 
-              <!-- Top-Right: Mute / Audio Button -->
+              <!-- Top-Right: Pilot Switch + Mute / Audio Button -->
               <div class="hud-top-right">
+                <button
+                  id="hud-change-pilot-btn"
+                  class="mute-btn mute-btn--pilot"
+                  type="button"
+                  title="Voltar para a tela de seleção de pilotos"
+                >
+                  <span class="mute-label">PILOTOS</span>
+                </button>
                 <button
                   id="hud-mute-btn"
                   class="mute-btn"
@@ -138,12 +146,44 @@
                 <p class="timeover-score">
                   SCORE FINAL: <span id="hud-final-score">000000</span>
                 </p>
-                <button id="hud-restart-btn" class="restart-btn" type="button">
-                  CORRER NOVAMENTE (R)
-                </button>
+                <div class="timeover-actions">
+                  <button id="hud-restart-btn" class="restart-btn" type="button">
+                    CORRER NOVAMENTE (R)
+                  </button>
+                  <button id="hud-switch-pilot-btn" class="switch-pilot-btn" type="button">
+                    TROCAR PILOTO
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- Character Selection Screen Overlay (Initial 'SELECT' State) -->
+          <section
+            id="character-select-screen"
+            class="select-overlay"
+            aria-label="Tela de seleção de personagens"
+          >
+            <div class="select-panel">
+              <div class="select-header">
+                <span class="select-kicker">O3R // SELECT RACER</span>
+                <h2 class="select-title">ESCOLHA SEU PILOTO</h2>
+              </div>
+
+              <div id="select-cards-grid" class="select-cards-grid" role="listbox" aria-label="Pilotos disponíveis"></div>
+
+              <div class="select-footer">
+                <button id="select-start-btn" class="select-start-btn" type="button">
+                  INICIAR CORRIDA
+                </button>
+                <p class="select-hint">
+                  <kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd> para alternar
+                  <span class="select-hint-sep">•</span>
+                  <kbd>ENTER</kbd> ou <kbd>ESPAÇO</kbd> para correr
+                </p>
+              </div>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -167,6 +207,10 @@
         <div class="control-group">
           <span class="control-label">REINICIAR</span>
           <kbd>R</kbd>
+        </div>
+        <div class="control-group">
+          <span class="control-label">PILOTO</span>
+          <kbd>C</kbd>
         </div>
         <div class="control-group">
           <span class="control-label">ROSTO (DEBUG)</span>

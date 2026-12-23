@@ -38,6 +38,7 @@ o3r/
 │   │   ├── RoadRenderer.js     # Renderização de segmentos, clip de colinas, fog, tráfego e jogador
 │   │   └── SceneryRenderer.js  # Renderiza PNGs de public/assets/ ou placeholders geométricos
 │   ├── ui/
+│   │   ├── CharacterSelectController.js # Tela inicial de seleção de pilotos ('SELECT' -> 'RACING')
 │   │   ├── HudController.js    # HUD retrô (velocímetro LED, marchas, timer OutRun, balão de fala)
 │   │   └── PortraitController.js # Retrato animado e reativo do piloto estilo Doomguy (SELECT/NEUTRAL/ANGRY/LAUGH/WIN/LOSE)
 │   └── world/
@@ -61,6 +62,7 @@ o3r/
 | Virar à direita | `D` ou `→` |
 | Provocação (quebra da 4ª parede olhando para trás + balão de fala por 1.5s) | `Q` ou `Espaço` |
 | Reiniciar corrida | `R` |
+| Alternar piloto (`Dick Bigodista` ↔ `Mumú Roncador`) | `C` |
 | Testar expressões do piloto na HUD (debug: `SELECT`, `NEUTRAL`, `ANGRY`, `LAUGH`, `WIN`, `LOSE`) | `1` a `6` |
 
 ## Scripts de Ciclo de Vida

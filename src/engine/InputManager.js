@@ -14,6 +14,7 @@ const KEY_MAP = Object.freeze({
   Space: 'taunt',
   KeyQ: 'taunt',
   KeyR: 'restart',
+  KeyC: 'nextCharacter',
   Digit1: 'face1',
   Numpad1: 'face1',
   Digit2: 'face2',
@@ -59,6 +60,10 @@ export class InputManager {
     this.justPressed.clear();
   }
 
+  clearJustPressed() {
+    this.justPressed.clear();
+  }
+
   /**
    * Consome ações disparadas uma única vez (edge-trigger), como a provocação (olhar para trás).
    */
@@ -85,6 +90,7 @@ export class InputManager {
       brake: this._isActionPressed('brake'),
       tauntTriggered: this.consumeJustPressed('taunt'),
       restartTriggered: this.consumeJustPressed('restart'),
+      nextCharacterTriggered: this.consumeJustPressed('nextCharacter'),
       faceDebugSlot,
     };
   }

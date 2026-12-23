@@ -1,3 +1,4 @@
+import { DEFAULT_CHARACTER_ID, getCharacterById } from '../config/characters.js';
 import { GAME_CONFIG, PHYSICS, PLAYER_Z } from '../config/constants.js';
 import { SPRITE_BASE_SCALE } from '../config/sprites.js';
 import { accelerate, clamp, overlap, wrap } from '../engine/math.js';
@@ -25,12 +26,12 @@ const GEAR_THRESHOLDS = [
 
 export const DICK_BIGODISTA_QUOTES = Object.freeze([
   'Sai da frente, estagiário!',
-  'Meu Uno com escada nem precisa de nitro!',
-  'Essa reunião podia ter sido um e-mail!',
-  'Tô de home office... a 240 km/h!',
+  'Meu Uno EP nem precisa de nitro!',
+  'Homi por amor de Deus!!',
+  'Há controvérsias!',
   'Com escada no teto é +50cv, chefia!',
-  'Bota no mute que eu tô passando!',
-  'O ponto bateu e eu já tô na pista!',
+  'Não sei qual o assunto, mas eu discordo!',
+  'Vocês almoçam cedo, né?',
 ]);
 
 /**
@@ -39,10 +40,18 @@ export const DICK_BIGODISTA_QUOTES = Object.freeze([
  * 5-speed gearbox, score, and race position.
  */
 export class Player {
-  constructor() {
+  constructor(character = getCharacterById(DEFAULT_CHARACTER_ID)) {
     this._lastQuoteIndex = -1;
     this.bestLapTime = this._loadBestLap();
+    this.setCharacter(character);
     this.reset();
+  }
+
+  setCharacter(character) {
+    const resolved = character || getCharacterById(DEFAULT_CHARACTER_ID);
+    this.characterId = resolved.id;
+    this.quotes = resolved.quotes?.length ? resolved.quotes : DICK_BIGODISTA_QUOTES;
+    this._lastQuoteIndex = -1;
   }
 
   reset() {
@@ -129,6 +138,33 @@ export class Player {
       this.score += 150;
     }
     if (sound) sound.playTaunt();
+  }
+
+  /**
+   * Atualiza o veículo em modo demonstração suave enquanto a tela 'SELECT' está aberta,
+   * mantendo a pista e o parallax animados ao fundo sem iniciar o cronômetro nem colisões.
+   */
+  updateDemo(dt, track) {
+    const startPosition = this.position;
+    const demoSpeed = PHYSICS.MAX_SPEED * 0.28;
+    const playerSegment = track.findSegment(this.position + PLAYER_Z);
+
+    this.speed = demoSpeed;
+    this.position = wrap(this.position, dt * demoSpeed, track.trackLength);
+    this.x = Math.sin(this.position * 0.00018) * 0.25;
+    this.tiltAngle = clamp(playerSegment.curve * 0.08, -0.5, 0.5);
+    this.turnState = this._resolveTurnState(this.tiltAngle);
+    this.isBraking = false;
+    this.isOffRoad = false;
+
+    let deltaZ = this.position - startPosition;
+    if (deltaZ < -track.trackLength / 2) {
+      deltaZ += track.trackLength;
+    }
+    const curveDelta = (playerSegment.curve * deltaZ) / track.segmentLength;
+    this.skyOffset = wrap(this.skyOffset, GAME_CONFIG.PARALLAX.SKY_SPEED * curveDelta, 1);
+    this.mountainOffset = wrap(this.mountainOffset, GAME_CONFIG.PARALLAX.MOUNTAIN_SPEED * curveDelta, 1);
+    this.cityOffset = wrap(this.cityOffset, GAME_CONFIG.PARALLAX.CITY_SPEED * curveDelta, 1);
   }
 
   update(dt, input, track, sound = null) {
@@ -415,12 +451,13 @@ export class Player {
   }
 
   _pickNextQuote() {
-    let idx = Math.floor(Math.random() * DICK_BIGODISTA_QUOTES.length);
-    if (idx === this._lastQuoteIndex && DICK_BIGODISTA_QUOTES.length > 1) {
-      idx = (idx + 1) % DICK_BIGODISTA_QUOTES.length;
+    const pool = this.quotes?.length ? this.quotes : DICK_BIGODISTA_QUOTES;
+    let idx = Math.floor(Math.random() * pool.length);
+    if (idx === this._lastQuoteIndex && pool.length > 1) {
+      idx = (idx + 1) % pool.length;
     }
     this._lastQuoteIndex = idx;
-    return DICK_BIGODISTA_QUOTES[idx];
+    return pool[idx];
   }
 
   _loadBestLap() {
