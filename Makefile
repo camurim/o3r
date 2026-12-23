@@ -1,4 +1,4 @@
-.PHONY: install dev build-web build-linux build-windows build-go build build-all package-windows-installer test-go install-linux run clean
+.PHONY: install dev build-web build-linux build-windows build-go build build-all package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux run clean
 
 GO_BIN := $(shell command -v go || echo /usr/local/go/bin/go)
 
@@ -25,14 +25,36 @@ build: build-all
 build-all:
 	./scripts/build-all.sh all
 
+package:
+	./scripts/package-releases.sh all
+
+package-linux:
+	./scripts/package-releases.sh linux
+
+package-windows:
+	./scripts/package-releases.sh windows
+
 package-windows-installer:
 	./scripts/package-windows-installer.sh
+
+package-macos:
+	./scripts/package-releases.sh macos
+
+release:
+	@if [ -z "$(TAG)" ]; then \
+		echo "Uso: make release TAG=v0.1.0 [MSG=\"mensagem de commit\"]"; \
+		exit 1; \
+	fi
+	./scripts/release.sh "$(TAG)" $(if $(MSG),-m "$(MSG)",)
 
 test-go: build-web
 	$(GO_BIN) test -v ./...
 
 install-linux: build-linux
 	./scripts/install-linux.sh
+
+uninstall-linux:
+	./scripts/uninstall-linux.sh
 
 run: build-linux
 	./o3r

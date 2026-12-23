@@ -103,8 +103,15 @@ Os executáveis nativos embutem todo o bundle `dist/` em um único binário est�
 | **Executável Windows (`o3r.exe`)** | `./scripts/build-go.sh windows` | `.\scripts\build-go.ps1 -Target windows` | `make build-windows` |
 | **Build Completo (Linux + Windows)** | `./scripts/build-all.sh all` | `.\scripts\build-all.ps1 -Target all` | `make build-all` |
 | **Instalador Windows 64-bit (NSIS)** | `./scripts/package-windows-installer.sh` | `.\scripts\package-windows-installer.ps1` | `make package-windows-installer` |
+| **Pacotes de Release (Linux + Win + macOS)** | `./scripts/package-releases.sh all` | — | `make package` |
+| **Publicar Release (GitHub Actions)** | `./scripts/release.sh v0.1.0` | — | `make release TAG=v0.1.0` |
 | **Testes Go** | `go test -v ./...` | `go test -v ./...` | `make test-go` |
-| **Instalar no Linux (atalho + ícones)** | `./scripts/install-linux.sh` | — | `make install-linux` |
+| **Instalar / Desinstalar no Linux** | `./scripts/install-linux.sh` / `./scripts/uninstall-linux.sh` | — | `make install-linux` / `make uninstall-linux` |
+
+### CI/CD e Releases (GitHub Actions)
+
+- **CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** executado em push/PR para `main`/`master`; valida `npm run build`, `go test ./...`, cross-compilation (`linux/amd64`, `windows/amd64`, `darwin/arm64`) e geração do instalador Windows NSIS.
+- **Release ([.github/workflows/release.yml](.github/workflows/release.yml)):** disparado ao enviar uma tag `v*` (ou manualmente via *Run workflow*); empacota e publica automaticamente `o3r-windows-amd64-setup.exe`, `o3r-windows-amd64.zip`, `o3r-linux-amd64.tar.gz`, `o3r-macos-arm64.tar.gz` e `SHA256SUMS.txt` no GitHub Releases.
 
 ### Ícones por Plataforma
 
