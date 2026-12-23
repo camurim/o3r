@@ -927,6 +927,104 @@ body {
     0 0 22px rgba(255, 158, 44, 0.75);
 }
 
+.timeover-card.is-world-tour-end {
+  width: min(94%, 640px);
+  border-color: var(--sunset-gold);
+  background: linear-gradient(180deg, rgba(52, 24, 92, 0.97) 0%, rgba(20, 11, 41, 0.98) 100%);
+  box-shadow:
+    0 0 0 2px rgba(0, 212, 255, 0.45),
+    0 0 46px rgba(255, 158, 44, 0.65),
+    0 0 24px rgba(255, 46, 136, 0.45);
+}
+
+.end-subtitle {
+  margin-top: 0.2rem;
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--sunset-gold);
+}
+
+.end-subtitle[hidden],
+.final-podium[hidden] {
+  display: none;
+}
+
+.final-podium {
+  margin-top: 0.6rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.podium-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  padding: 0.42rem 0.4rem;
+  border-radius: 8px;
+  background: rgba(20, 11, 41, 0.86);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+}
+
+.podium-slot--1 {
+  order: 2;
+  padding-top: 0.65rem;
+  padding-bottom: 0.55rem;
+  border-color: var(--sunset-gold);
+  background: linear-gradient(180deg, rgba(255, 158, 44, 0.24) 0%, rgba(20, 11, 41, 0.92) 100%);
+  box-shadow: 0 0 18px rgba(255, 158, 44, 0.45);
+}
+
+.podium-slot--2 {
+  order: 1;
+  border-color: var(--electric-cyan);
+}
+
+.podium-slot--3 {
+  order: 3;
+  border-color: var(--retro-magenta);
+}
+
+.podium-medal {
+  font-family: var(--font-title);
+  font-size: 0.82rem;
+  color: var(--sunset-gold);
+}
+
+.podium-slot--2 .podium-medal {
+  color: var(--electric-cyan);
+}
+
+.podium-slot--3 .podium-medal {
+  color: var(--retro-magenta);
+}
+
+.podium-driver {
+  font-family: var(--font-ui);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #ffffff;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.podium-pts {
+  font-family: var(--font-title);
+  font-size: 0.72rem;
+  color: var(--sunset-gold);
+}
+
+.restart-btn--next {
+  background: linear-gradient(135deg, var(--electric-cyan) 0%, var(--sunset-gold) 100%);
+  box-shadow: 0 0 24px rgba(0, 212, 255, 0.6);
+}
+
 .hud-panel--tach {
   min-width: 230px;
   border-color: rgba(0, 212, 255, 0.55);
@@ -1219,13 +1317,17 @@ body {
   display: none;
 }
 
+.restart-btn[hidden] {
+  display: none;
+}
+
 .select-panel {
-  width: min(100%, 880px);
+  width: min(100%, 900px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0.75rem, 1.8vw, 1.35rem);
-  padding: clamp(0.95rem, 2vw, 1.5rem) clamp(1rem, 2.5vw, 1.8rem);
+  gap: clamp(0.5rem, 1.25vw, 0.9rem);
+  padding: clamp(0.75rem, 1.5vw, 1.15rem) clamp(0.9rem, 2vw, 1.5rem);
   border-radius: 14px;
   background: linear-gradient(180deg, rgba(43, 27, 78, 0.94) 0%, rgba(20, 11, 41, 0.96) 100%);
   border: 2px solid var(--sunset-gold);
@@ -1233,6 +1335,143 @@ body {
     0 0 0 1px rgba(0, 212, 255, 0.35),
     0 0 40px rgba(255, 46, 136, 0.35),
     0 20px 44px rgba(8, 3, 20, 0.82);
+}
+
+/* Seletor de Modo de Jogo ('SINGLE_RACE' vs 'CHAMPIONSHIP') */
+.mode-selector {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.mode-btn {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.14rem;
+  padding: 0.48rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(20, 11, 41, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-main);
+  transition: transform 130ms ease, border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.mode-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 158, 44, 0.75);
+}
+
+.mode-btn.is-selected {
+  background: linear-gradient(135deg, rgba(43, 27, 78, 0.96) 0%, rgba(86, 20, 88, 0.86) 100%);
+  border-color: var(--sunset-gold);
+  box-shadow:
+    0 0 0 1px rgba(0, 212, 255, 0.55),
+    0 0 22px rgba(255, 46, 136, 0.45);
+}
+
+.mode-btn-title {
+  font-family: var(--font-title);
+  font-size: clamp(0.82rem, 1.35vw, 1.02rem);
+  letter-spacing: 0.08em;
+  color: var(--sunset-gold);
+}
+
+.mode-btn.is-selected .mode-btn-title {
+  color: #ffffff;
+  text-shadow: 0 0 12px rgba(0, 212, 255, 0.75);
+}
+
+.mode-btn-sub {
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--electric-cyan);
+}
+
+/* Mini Roteiro Visual das 5 Etapas do Campeonato */
+.championship-roadmap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.58rem 0.72rem;
+  border-radius: 10px;
+  background: rgba(20, 11, 41, 0.86);
+  border: 1.5px solid rgba(0, 212, 255, 0.48);
+  box-shadow: inset 0 0 18px rgba(255, 46, 136, 0.14);
+}
+
+.championship-roadmap[hidden],
+.select-track-section[hidden] {
+  display: none;
+}
+
+.roadmap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.roadmap-rule {
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.roadmap-rule strong {
+  color: var(--sunset-gold);
+}
+
+.roadmap-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.roadmap-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  padding: 0.36rem 0.42rem;
+  border-radius: 7px;
+  background: rgba(43, 27, 78, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.roadmap-step-bar {
+  height: 4px;
+  border-radius: 999px;
+  margin-bottom: 0.12rem;
+}
+
+.roadmap-step-num {
+  font-family: var(--font-title);
+  font-size: 0.62rem;
+  color: var(--electric-cyan);
+}
+
+.roadmap-step-name {
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #ffffff;
+}
+
+.roadmap-step-diff {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--sunset-gold);
 }
 
 .select-header {
@@ -1443,8 +1682,11 @@ body {
 .select-tracks-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.5rem;
+  max-height: 152px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
 }
 
 .track-option {

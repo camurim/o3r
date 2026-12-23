@@ -194,8 +194,18 @@ export class TrackBuilder {
    * @param {string | object} [trackOrId=DEFAULT_TRACK_ID]
    * @param {object} [options]
    * @param {string} [options.playerCharacterId=DEFAULT_CHARACTER_ID]
+   * @param {Array<object> | null} [options.fixedRoster=null]
+   * @param {number} [options.roundIndex=0]
    */
-  buildTrack(trackOrId = DEFAULT_TRACK_ID, { playerCharacterId = DEFAULT_CHARACTER_ID } = {}) {
+  buildTrack(
+    trackOrId = DEFAULT_TRACK_ID,
+    {
+      playerCharacterId = DEFAULT_CHARACTER_ID,
+      fixedRoster = null,
+      aiDifficulty = null,
+      qualifyMaxPosition = 3,
+    } = {},
+  ) {
     const trackConfig =
       trackOrId && typeof trackOrId === 'object' ? trackOrId : TrackStorage.getById(trackOrId);
     const resolvedPalette = trackConfig.palette || getTrackPalette(trackConfig.paletteId);
@@ -241,7 +251,12 @@ export class TrackBuilder {
 
     // Popula placas, vegetação, obstáculos e carros rivais (priorizando personagens selecionáveis no grid)
     this._populateScenery(checkpoints);
-    const { cars, racers } = this._populateRivals(trackConfig.rivalCount || 28, playerCharacterId);
+    const { cars, racers } = this._populateRivals(
+      trackConfig.rivalCount || 28,
+      playerCharacterId,
+      fixedRoster,
+      aiDifficulty,
+    );
     const laps = trackConfig.laps || 2;
 
     return {
@@ -250,6 +265,7 @@ export class TrackBuilder {
       difficulty: trackConfig.difficulty,
       laps,
       initialTime: trackConfig.initialTime || 45,
+      qualifyMaxPosition,
       paletteId: trackConfig.paletteId || resolvedPalette.id,
       palette: resolvedPalette,
       isCustom: Boolean(trackConfig.isCustom),
@@ -318,7 +334,7 @@ export class TrackBuilder {
     }
   }
 
-  _populateRivals(count, playerCharacterId = DEFAULT_CHARACTER_ID) {
+  _populateRivals(count, playerCharacterId = DEFAULT_CHARACTER_ID, fixedRoster = null, aiDifficulty = null) {
     const cars = [];
     const racers = [];
     const total = this.segments.length;
@@ -337,48 +353,62 @@ export class TrackBuilder {
       'ESTAGIÁRIO FLASH',
     ];
 
-    // Personagens selecionáveis (exceto o escolhido pelo jogador) têm prioridade no grid de 10
-    const characterRivals = getAvailableCharacters().filter((c) => c.id !== playerCharacterId);
     const gridCount = Math.min(9, count);
+    let gridRoster = [];
 
-    // Monta a lista de 9 competidores do grid: personagens reais primeiro, depois placeholders
-    const gridRoster = [];
-    for (let i = 0; i < Math.min(gridCount, characterRivals.length); i++) {
-      const char = characterRivals[i];
-      gridRoster.push({
-        characterId: char.id,
-        name: char.name.toUpperCase(),
-        isCharacterRival: true,
-        sprite: RIVALS[i % RIVALS.length],
-      });
+    if (Array.isArray(fixedRoster) && fixedRoster.length > 0) {
+      gridRoster = fixedRoster.slice(0, gridCount);
+    } else {
+      // Personagens selecionáveis (exceto o escolhido pelo jogador) têm prioridade no grid de 10
+      const characterRivals = getAvailableCharacters().filter((c) => c.id !== playerCharacterId);
+
+      for (let i = 0; i < Math.min(gridCount, characterRivals.length); i++) {
+        const char = characterRivals[i];
+        gridRoster.push({
+          id: `rival_${char.id}`,
+          characterId: char.id,
+          name: char.name.toUpperCase(),
+          isCharacterRival: true,
+          sprite: RIVALS[i % RIVALS.length],
+          basePace: 0.72 + (i % 3) * 0.04,
+        });
+      }
+
+      let placeholderIdx = 0;
+      while (gridRoster.length < gridCount) {
+        const slot = gridRoster.length;
+        gridRoster.push({
+          id: `rival_placeholder_${placeholderIdx + 1}`,
+          characterId: null,
+          name: PLACEHOLDER_RIVAL_NAMES[placeholderIdx % PLACEHOLDER_RIVAL_NAMES.length],
+          isCharacterRival: false,
+          sprite: RIVALS[placeholderIdx % RIVALS.length],
+          basePace: 0.52 + (slot / Math.max(1, gridCount - 1)) * 0.30,
+        });
+        placeholderIdx += 1;
+      }
     }
 
-    let placeholderIdx = 0;
-    while (gridRoster.length < gridCount) {
-      gridRoster.push({
-        characterId: null,
-        name: PLACEHOLDER_RIVAL_NAMES[placeholderIdx % PLACEHOLDER_RIVAL_NAMES.length],
-        isCharacterRival: false,
-        sprite: RIVALS[placeholderIdx % RIVALS.length],
-      });
-      placeholderIdx += 1;
-    }
+    // Multiplicador progressivo de velocidade/agressividade e reação na largada (Campeonato)
+    const speedMultiplier = aiDifficulty?.speedMultiplier ?? 1.0;
+    const maxReactionDelay = aiDifficulty?.maxReactionDelay ?? 0.4;
+    const steerAggression = aiDifficulty?.steerAggression ?? 1.0;
 
-    // Posiciona os 9 competidores no grid (personagens jogáveis em posições de destaque logo à frente)
+    // Posiciona os 9 competidores no grid (mantendo nomes, sprites e personalidade consistentes)
     for (let i = 0; i < gridRoster.length; i++) {
       const entry = gridRoster[i];
       const aheadSegments = 5 + i * 3;
       const segIndex = (startIdx + aheadSegments) % total;
       const z = segIndex * this.segmentLength;
       const laneOffset = i % 2 === 0 ? -0.52 : 0.52;
-      // Personagens jogáveis rivais recebem ritmo competitivo; placeholders variam do fundo ao topo
-      const paceFactor = entry.isCharacterRival
-        ? 0.72 + (i % 3) * 0.04
-        : 0.52 + (i / Math.max(1, gridCount - 1)) * 0.30;
-      const targetSpeed = MAX_SPEED * paceFactor;
+      const basePace =
+        entry.basePace ??
+        (entry.isCharacterRival ? 0.74 + (i % 3) * 0.03 : 0.54 + (i / Math.max(1, gridCount - 1)) * 0.28);
+      const targetSpeed = MAX_SPEED * Math.min(0.95, basePace * speedMultiplier);
 
       const car = {
         id: i + 1,
+        racerId: entry.id || `rival_${i + 1}`,
         characterId: entry.characterId,
         name: entry.name,
         isCharacterRival: entry.isCharacterRival,
@@ -387,10 +417,11 @@ export class TrackBuilder {
         z,
         totalDistance: aheadSegments * this.segmentLength,
         percent: 0,
-        sprite: entry.sprite,
+        sprite: entry.sprite || RIVALS[i % RIVALS.length],
         speed: 0,
         targetSpeed,
-        reactionDelay: Math.random() * 0.4,
+        steerAggression,
+        reactionDelay: Math.random() * maxReactionDelay,
         launchElapsed: 0,
       };
 

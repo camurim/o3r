@@ -9,7 +9,7 @@ import { PortraitController } from './PortraitController.js';
 const LED_COUNT = 16;
 
 export class HudController {
-  constructor({ onToggleMute, onRestart, onSwitchPilot, onBackToEditor } = {}) {
+  constructor({ onToggleMute, onRestart, onSwitchPilot, onBackToEditor, onNextRound } = {}) {
     this.el = {
       speed: document.getElementById('hud-speed'),
       gear: document.getElementById('hud-gear'),
@@ -33,9 +33,12 @@ export class HudController {
       endCard: document.getElementById('hud-end-card'),
       endBadge: document.getElementById('hud-end-badge'),
       endTitle: document.getElementById('hud-end-title'),
+      endSub: document.getElementById('hud-end-sub'),
+      finalPodium: document.getElementById('hud-final-podium'),
       finalTime: document.getElementById('hud-final-time'),
       finalScore: document.getElementById('hud-final-score'),
       standingsList: document.getElementById('hud-standings-list'),
+      nextRoundBtn: document.getElementById('hud-next-round-btn'),
       restartBtn: document.getElementById('hud-restart-btn'),
       endEditorBtn: document.getElementById('hud-end-editor-btn'),
       switchPilotBtn: document.getElementById('hud-switch-pilot-btn'),
@@ -81,6 +84,13 @@ export class HudController {
       bindSwitch(this.el.changePilotBtn);
     }
 
+    if (this.el.nextRoundBtn && onNextRound) {
+      this.el.nextRoundBtn.addEventListener('click', () => {
+        onNextRound();
+        this.el.nextRoundBtn.blur();
+      });
+    }
+
     if (onBackToEditor) {
       const bindEditor = (btn) => {
         if (!btn) return;
@@ -119,11 +129,144 @@ export class HudController {
     }
   }
 
+  setChampionshipRoundInfo(roundInfo = null) {
+    this._championshipRoundInfo = roundInfo;
+    this._updateBrandSubtitle();
+    if (!roundInfo && this.el.nextRoundBtn) {
+      this.el.nextRoundBtn.hidden = true;
+    }
+  }
+
+  applyChampionshipSummary(summary) {
+    if (!summary) return;
+    const isFinalCelebration = summary.isFinalRound && summary.qualified;
+    const isAdvancing = summary.qualified && !summary.isFinalRound;
+
+    if (this.el.endCard) {
+      this.el.endCard.classList.toggle('is-win', summary.qualified);
+      this.el.endCard.classList.toggle('is-world-tour-end', isFinalCelebration);
+    }
+
+    if (this.el.nextRoundBtn) {
+      this.el.nextRoundBtn.hidden = !isAdvancing;
+      if (isAdvancing) {
+        const nextLabel = summary.nextTrackName
+          ? `PRÓXIMA CORRIDA — ETAPA ${summary.round + 1}/${summary.totalRounds}: ${summary.nextTrackName.toUpperCase()}`
+          : `PRÓXIMA CORRIDA (${summary.round + 1}/${summary.totalRounds})`;
+        this.el.nextRoundBtn.textContent = nextLabel;
+      }
+    }
+
+    if (this.el.restartBtn) {
+      this.el.restartBtn.hidden = isAdvancing;
+      if (isFinalCelebration) {
+        this.el.restartBtn.textContent = 'NOVO CAMPEONATO (R)';
+      } else if (!summary.qualified) {
+        this.el.restartBtn.textContent = 'REINICIAR CAMPEONATO (R)';
+      } else {
+        this.el.restartBtn.textContent = 'CORRER NOVAMENTE (R)';
+      }
+    }
+
+    if (this.el.switchPilotBtn) {
+      this.el.switchPilotBtn.textContent = 'VOLTAR AO MENU';
+    }
+
+    if (isFinalCelebration) {
+      // Etapa Final (5/5) concluída com Top 4 — Encerramento / Celebração do World Tour
+      const isOverallChampion = Boolean(summary.champion?.isPlayer);
+      if (this.el.endBadge) {
+        this.el.endBadge.textContent = 'FIM DO WORLD TOUR!';
+      }
+      if (this.el.endTitle) {
+        this.el.endTitle.textContent = isOverallChampion
+          ? 'CAMPEÃO DO WORLD TOUR!'
+          : `${summary.playerOverallPosition}º LUGAR NO WORLD TOUR!`;
+      }
+      if (this.el.endSub) {
+        this.el.endSub.hidden = false;
+        this.el.endSub.textContent = isOverallChampion
+          ? `ETAPA 5/5: ${summary.playerPosition}º (+${summary.pointsEarned} PTS) • TOTAL: ${summary.playerTotalPoints} PTS`
+          : `CAMPEÃO GERAL: ${summary.champion?.name} (${summary.champion?.points} PTS) • SEUS PONTOS: ${summary.playerTotalPoints} PTS`;
+      }
+      this._renderFinalPodium(summary.standings);
+    } else if (summary.qualified) {
+      // Etapas 1 a 4 — Classificado no Top 4
+      if (this.el.endBadge) {
+        this.el.endBadge.textContent = 'CLASSIFICADO PARA A PRÓXIMA ETAPA!';
+      }
+      if (this.el.endTitle) {
+        this.el.endTitle.textContent = `${summary.playerPosition}º LUGAR • +${summary.pointsEarned} PTS`;
+      }
+      if (this.el.endSub) {
+        this.el.endSub.hidden = false;
+        this.el.endSub.textContent = `ETAPA ${summary.round}/${summary.totalRounds} (${summary.trackName.toUpperCase()}) • CLASSIFICAÇÃO GERAL DO CAMPEONATO`;
+      }
+      if (this.el.finalPodium) this.el.finalPodium.hidden = true;
+    } else {
+      // Etapas 1 a 5 — Eliminado (5º ou abaixo / Time Over)
+      if (this.el.endBadge) {
+        this.el.endBadge.textContent = 'ELIMINADO NO CAMPEONATO';
+      }
+      if (this.el.endTitle) {
+        this.el.endTitle.textContent = summary.isTimeOver
+          ? `TIME OVER! (${summary.playerPosition}º)`
+          : `${summary.playerPosition}º LUGAR • ELIMINADO`;
+      }
+      if (this.el.endSub) {
+        this.el.endSub.hidden = false;
+        this.el.endSub.textContent = `ETAPA ${summary.round}/${summary.totalRounds} (${summary.trackName.toUpperCase()}) • NECESSÁRIO TOP 4 PARA AVANÇAR (+${summary.pointsEarned} PTS)`;
+      }
+      if (this.el.finalPodium) this.el.finalPodium.hidden = true;
+    }
+
+    if (summary.standings?.length) {
+      this._renderStandings(summary.standings, { showPoints: true });
+    }
+  }
+
+  _renderFinalPodium(standings) {
+    const container = this.el.finalPodium;
+    if (!container) return;
+    container.innerHTML = '';
+
+    const top3 = (standings || []).slice(0, 3);
+    if (top3.length === 0) {
+      container.hidden = true;
+      return;
+    }
+
+    container.hidden = false;
+    top3.forEach((entry, idx) => {
+      const rank = idx + 1;
+      const slot = document.createElement('div');
+      slot.className = `podium-slot podium-slot--${rank}`;
+
+      const medal = document.createElement('span');
+      medal.className = 'podium-medal';
+      medal.textContent = rank === 1 ? '🏆 1º' : rank === 2 ? '🥈 2º' : '🥉 3º';
+
+      const driver = document.createElement('span');
+      driver.className = 'podium-driver';
+      driver.textContent = entry.isPlayer ? `${entry.name} (VOCÊ)` : entry.name;
+
+      const pts = document.createElement('span');
+      pts.className = 'podium-pts';
+      pts.textContent = `${entry.points} PTS`;
+
+      slot.append(medal, driver, pts);
+      container.appendChild(slot);
+    });
+  }
+
   _updateBrandSubtitle() {
     if (!this.el.brandSubtitle) return;
     const trackPart = this._currentTrackName || 'SUNSET SPRINT';
     const carPart = this._currentCarLabel || 'FIAT UNO MEAN MACHINE';
-    this.el.brandSubtitle.textContent = `${trackPart} // ${carPart}`;
+    const prefix = this._championshipRoundInfo
+      ? `ETAPA ${this._championshipRoundInfo.round}/${this._championshipRoundInfo.totalRounds} • `
+      : '';
+    this.el.brandSubtitle.textContent = `${prefix}${trackPart} // ${carPart}`;
   }
 
   setFaceBundle(faceBundle) {
@@ -320,7 +463,19 @@ export class HudController {
         }
         this._renderStandings(player.finalStandings);
       } else {
-        if (this.el.endCard) this.el.endCard.classList.remove('is-win');
+        if (this.el.endCard) {
+          this.el.endCard.classList.remove('is-win', 'is-world-tour-end');
+        }
+        if (this.el.endSub) this.el.endSub.hidden = true;
+        if (this.el.finalPodium) this.el.finalPodium.hidden = true;
+        if (this.el.nextRoundBtn) this.el.nextRoundBtn.hidden = true;
+        if (this.el.restartBtn) {
+          this.el.restartBtn.hidden = false;
+          this.el.restartBtn.textContent = 'CORRER NOVAMENTE (R)';
+        }
+        if (this.el.switchPilotBtn) {
+          this.el.switchPilotBtn.textContent = 'MENU PRINCIPAL / TROCAR PILOTO';
+        }
         this.portrait.reset();
       }
     }
@@ -385,7 +540,7 @@ export class HudController {
     return leds;
   }
 
-  _renderStandings(standings) {
+  _renderStandings(standings, { showPoints = false } = {}) {
     const list = this.el.standingsList;
     if (!list) return;
     list.innerHTML = '';
@@ -417,7 +572,9 @@ export class HudController {
 
       const pctSpan = document.createElement('span');
       pctSpan.className = 'standing-pct';
-      pctSpan.textContent = `${Math.round((entry.progress || 0) * 100)}%`;
+      pctSpan.textContent = showPoints
+        ? `${entry.points ?? 0} PTS`
+        : `${Math.round((entry.progress || 0) * 100)}%`;
 
       li.appendChild(posSpan);
       li.appendChild(nameSpan);

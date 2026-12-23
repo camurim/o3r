@@ -644,7 +644,8 @@ export class TrackEditorController {
     const offX = (w - spanX * scale) / 2 - minX * scale;
     const offY = (h - spanY * scale) / 2 - minY * scale;
 
-    const accent = this.draft.paletteId === 'serra' ? PALETTE.ELECTRIC_CYAN : PALETTE.RETRO_MAGENTA;
+    const paletteObj = TRACK_PALETTES[this.draft.paletteId] || TRACK_PALETTES[DEFAULT_PALETTE_ID];
+    const accent = paletteObj?.road?.LIGHT?.rumble || PALETTE.RETRO_MAGENTA;
 
     ctx.save();
     ctx.lineJoin = 'round';

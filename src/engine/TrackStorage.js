@@ -120,8 +120,9 @@ export const TrackStorage = {
   },
 
   getById(trackId = DEFAULT_TRACK_ID) {
+    const normalizedId = trackId === 'serra_cafe' ? 'serra_do_cafe' : trackId;
     const all = this.listAll();
-    return all.find((t) => t.id === trackId) || OFFICIAL_TRACKS[0];
+    return all.find((t) => t.id === normalizedId) || OFFICIAL_TRACKS[0];
   },
 
   /**

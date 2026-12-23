@@ -27,7 +27,7 @@ o3r/
 │   │   ├── constants.js        # Constantes de câmera, pista, física e parallax
 │   │   ├── sprites.js          # Grades de carros/rostos (CAR_SPRITE_GRID, FACE_SPRITE_GRID, WHEEL_OFFSETS) e cenário
 │   │   ├── theme.js            # Paleta @o3r_retro_arcade e esquema de cores base da pista
-│   │   └── tracks.js           # Pistas oficiais em JSON declarativo e catálogo de paletas (TRACK_PALETTES)
+│   │   └── tracks.js           # Campeonato com 5 pistas oficiais em JSON declarativo e 5 paletas (TRACK_PALETTES)
 │   ├── engine/
 │   │   ├── AssetLoader.js      # Carregador de spritesheets em public/cars/, public/faces/ e cenário em public/assets/
 │   │   ├── GameLoop.js         # Game loop com fixed timestep (rAF + delta clamping)
@@ -46,6 +46,7 @@ o3r/
 │   │   ├── PortraitController.js # Retrato animado e reativo do piloto estilo Doomguy (SELECT/NEUTRAL/ANGRY/LAUGH/WIN/LOSE)
 │   │   └── TrackEditorController.js # Editor Visual de Pistas (criar, carregar, salvar, exportar/importar JSON e testar)
 │   └── world/
+│       ├── ChampionshipManager.js # Estado e pontuação do Campeonato World Tour (5 etapas, grid fixo de 10 pilotos)
 │       ├── Player.js           # Física arcade, colisões, marchas, checkpoints e provocações
 │       ├── TrackBuilder.js     # Gerador procedimental da pista, cenário e rivais
 │       └── TrafficManager.js   # IA simples e movimentação de carros rivais na pista

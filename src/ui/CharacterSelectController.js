@@ -4,29 +4,36 @@ import {
   getAvailableCharacters,
   renderCharacterSelectFrame,
 } from '../config/characters.js';
-import { DEFAULT_TRACK_ID } from '../config/tracks.js';
+import { DEFAULT_TRACK_ID, getTrackById } from '../config/tracks.js';
 import { TrackStorage } from '../engine/TrackStorage.js';
+import { CHAMPIONSHIP_TRACK_ORDER, GAME_MODES } from '../world/ChampionshipManager.js';
 
 /**
  * CharacterSelectController — Gerencia a Tela de Seleção ('SELECT'),
- * renderizando cards de pilotos (retrato [0, 0] + carro [0, 0]) e o seletor
- * de pistas, com navegação por mouse e teclado (Setas/WASD + Enter/Espaço).
+ * incluindo seletor de modo ('SINGLE_RACE' vs 'CHAMPIONSHIP'), cards de pilotos,
+ * seletor de pistas (em Corrida Única) e roteiro das 5 etapas (em Campeonato).
  */
 export class CharacterSelectController {
-  constructor({ onSelectChange, onTrackChange, onConfirm, onOpenEditor } = {}) {
+  constructor({ onModeChange, onSelectChange, onTrackChange, onConfirm, onOpenEditor } = {}) {
     this.cabinetFrame = document.getElementById('cabinet-frame');
     this.overlay = document.getElementById('character-select-screen');
     this.grid = document.getElementById('select-cards-grid');
+    this.trackSection = document.getElementById('select-track-section');
     this.tracksGrid = document.getElementById('select-tracks-grid');
+    this.roadmapSection = document.getElementById('select-championship-roadmap');
+    this.roadmapSteps = document.getElementById('roadmap-steps');
+    this.modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
     this.startBtn = document.getElementById('select-start-btn');
     this.editorBtn = document.getElementById('select-editor-btn');
 
+    this.onModeChange = onModeChange;
     this.onSelectChange = onSelectChange;
     this.onTrackChange = onTrackChange;
     this.onConfirm = onConfirm;
     this.onOpenEditor = onOpenEditor;
 
     this.availableCharacters = getAvailableCharacters();
+    this.selectedMode = GAME_MODES.SINGLE_RACE;
     this.selectedId = DEFAULT_CHARACTER_ID;
     this.selectedTrackId = DEFAULT_TRACK_ID;
     this.isOpen = true;
@@ -36,6 +43,9 @@ export class CharacterSelectController {
 
     this._buildCards();
     this._buildTrackSelector();
+    this._buildChampionshipRoadmap();
+    this._bindModeButtons();
+    this._syncModeUI();
 
     if (this.startBtn) {
       this.startBtn.addEventListener('click', () => {
@@ -58,9 +68,16 @@ export class CharacterSelectController {
     window.removeEventListener('keydown', this._onKeyDown);
   }
 
-  show(initialCharacterId = this.selectedId, initialTrackId = this.selectedTrackId) {
+  show(
+    initialCharacterId = this.selectedId,
+    initialTrackId = this.selectedTrackId,
+    initialMode = this.selectedMode,
+  ) {
     this.isOpen = true;
     this.refreshTracks();
+    if (initialMode) {
+      this.setMode(initialMode, { silent: true });
+    }
     if (initialCharacterId) {
       this.setSelected(initialCharacterId, { silent: true });
     }
@@ -69,6 +86,70 @@ export class CharacterSelectController {
     }
     if (this.overlay) this.overlay.hidden = false;
     if (this.cabinetFrame) this.cabinetFrame.classList.add('is-select-screen');
+  }
+
+  setMode(mode, { silent = false } = {}) {
+    const valid = mode === GAME_MODES.CHAMPIONSHIP ? GAME_MODES.CHAMPIONSHIP : GAME_MODES.SINGLE_RACE;
+    const changed = this.selectedMode !== valid;
+    this.selectedMode = valid;
+    this._syncModeUI();
+
+    if (changed && !silent && this.onModeChange) {
+      this.onModeChange(this.selectedMode);
+    }
+  }
+
+  _bindModeButtons() {
+    for (const btn of this.modeButtons) {
+      btn.addEventListener('click', () => {
+        this.setMode(btn.dataset.mode);
+      });
+    }
+  }
+
+  _syncModeUI() {
+    const isChamp = this.selectedMode === GAME_MODES.CHAMPIONSHIP;
+    for (const btn of this.modeButtons) {
+      const selected = btn.dataset.mode === this.selectedMode;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-checked', String(selected));
+    }
+    if (this.trackSection) this.trackSection.hidden = isChamp;
+    if (this.roadmapSection) this.roadmapSection.hidden = !isChamp;
+    if (this.startBtn) {
+      this.startBtn.textContent = isChamp ? 'INICIAR CAMPEONATO' : 'INICIAR CORRIDA';
+    }
+  }
+
+  _buildChampionshipRoadmap() {
+    if (!this.roadmapSteps) return;
+    this.roadmapSteps.innerHTML = '';
+
+    CHAMPIONSHIP_TRACK_ORDER.forEach((trackId, idx) => {
+      const track = getTrackById(trackId);
+      const li = document.createElement('li');
+      li.className = 'roadmap-step';
+
+      const bar = document.createElement('span');
+      bar.className = 'roadmap-step-bar';
+      const [c1, c2, c3] = track.previewColors || ['#2B1B4E', '#FF2E88', '#FF9E2C'];
+      bar.style.background = `linear-gradient(90deg, ${c1}, ${c2}, ${c3})`;
+
+      const num = document.createElement('span');
+      num.className = 'roadmap-step-num';
+      num.textContent = `ETAPA ${idx + 1}`;
+
+      const name = document.createElement('span');
+      name.className = 'roadmap-step-name';
+      name.textContent = track.name;
+
+      const diff = document.createElement('span');
+      diff.className = 'roadmap-step-diff';
+      diff.textContent = `${track.difficulty} • ${track.laps}V`;
+
+      li.append(bar, num, name, diff);
+      this.roadmapSteps.appendChild(li);
+    });
   }
 
   refreshTracks() {
@@ -141,7 +222,7 @@ export class CharacterSelectController {
   confirm() {
     if (!this.isOpen) return;
     if (this.onConfirm) {
-      this.onConfirm(this.selectedId, this.selectedTrackId);
+      this.onConfirm(this.selectedId, this.selectedTrackId, this.selectedMode);
     }
   }
 
@@ -171,10 +252,14 @@ export class CharacterSelectController {
       this._moveSelection(1);
     } else if (event.code === 'ArrowUp' || event.code === 'KeyW') {
       event.preventDefault();
-      this._moveTrackSelection(-1);
+      if (this.selectedMode === GAME_MODES.SINGLE_RACE) {
+        this._moveTrackSelection(-1);
+      }
     } else if (event.code === 'ArrowDown' || event.code === 'KeyS') {
       event.preventDefault();
-      this._moveTrackSelection(1);
+      if (this.selectedMode === GAME_MODES.SINGLE_RACE) {
+        this._moveTrackSelection(1);
+      }
     } else if (event.code === 'Enter' || event.code === 'Space') {
       event.preventDefault();
       this.confirm();

@@ -16,16 +16,25 @@ import { RoadRenderer } from './render/RoadRenderer.js';
 import { CharacterSelectController } from './ui/CharacterSelectController.js';
 import { HudController } from './ui/HudController.js';
 import { TrackEditorController } from './ui/TrackEditorController.js';
+import {
+  CHAMPIONSHIP_QUALIFY_MAX_POS,
+  ChampionshipManager,
+  GAME_MODES,
+} from './world/ChampionshipManager.js';
 import { Player } from './world/Player.js';
 import { TrackBuilder } from './world/TrackBuilder.js';
 import { TrafficManager } from './world/TrafficManager.js';
 
+const championship = new ChampionshipManager();
+
 // Estado global do jogo ('SELECT' | 'EDITOR' | 'COUNTDOWN' | 'RACING' | 'FINISHED')
 const gameState = {
   screen: 'SELECT',
+  gameMode: GAME_MODES.SINGLE_RACE,
   selectedCharacterId: DEFAULT_CHARACTER_ID,
   selectedTrackId: DEFAULT_TRACK_ID,
   editorTestTrack: null,
+  championshipState: championship.state,
 };
 
 const COUNTDOWN_GO_FADE_SECONDS = 0.85;
@@ -74,6 +83,9 @@ async function bootstrap() {
     },
     onBackToEditor: () => {
       openTrackEditor();
+    },
+    onNextRound: () => {
+      startNextChampionshipRound();
     },
   });
   hud.setCharacter(initialCharacter);
@@ -128,12 +140,25 @@ async function bootstrap() {
   }
 
   function resetTrackAndPlayer(trackOverride = null) {
+    const isChamp = gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active;
     const trackConfig =
-      trackOverride || gameState.editorTestTrack || TrackStorage.getById(gameState.selectedTrackId);
+      trackOverride ||
+      gameState.editorTestTrack ||
+      (isChamp ? championship.getCurrentTrackConfig() : TrackStorage.getById(gameState.selectedTrackId));
+
     track = trackBuilder.buildTrack(trackConfig, {
       playerCharacterId: gameState.selectedCharacterId,
+      fixedRoster: isChamp ? championship.state.roster : null,
+      aiDifficulty: isChamp ? championship.getCurrentDifficulty() : null,
+      qualifyMaxPosition: isChamp ? CHAMPIONSHIP_QUALIFY_MAX_POS : 3,
     });
+
     background.setPalette(track.palette);
+    hud.setChampionshipRoundInfo(
+      isChamp
+        ? { round: championship.state.currentRound + 1, totalRounds: championship.getTotalRounds() }
+        : null,
+    );
     hud.setTrack(track);
     player.reset(track);
     hud.resetPortrait();
@@ -151,20 +176,57 @@ async function bootstrap() {
   }
 
   function restartRace() {
+    // Se foi eliminado ou concluiu o campeonato, reiniciar começa um novo campeonato da etapa 1
+    if (
+      gameState.gameMode === GAME_MODES.CHAMPIONSHIP &&
+      (championship.state.eliminated || championship.state.completed)
+    ) {
+      const activeChar = getCharacterById(gameState.selectedCharacterId);
+      gameState.championshipState = championship.init(activeChar);
+      gameState.selectedTrackId = championship.getCurrentTrackId();
+    }
     startCountdown();
   }
 
-  async function startRaceWithCharacter(characterId, trackId = gameState.selectedTrackId) {
+  async function startRaceWithCharacter(
+    characterId,
+    trackId = gameState.selectedTrackId,
+    mode = gameState.gameMode,
+  ) {
     gameState.editorTestTrack = null;
+    gameState.gameMode = mode === GAME_MODES.CHAMPIONSHIP ? GAME_MODES.CHAMPIONSHIP : GAME_MODES.SINGLE_RACE;
     hud.setEditorTestMode(false);
-    gameState.selectedTrackId = TrackStorage.getById(trackId).id;
-    await selectCharacter(characterId, { showSelectExpression: false });
+
+    const activeChar = getCharacterById(characterId);
+    await selectCharacter(activeChar.id, { showSelectExpression: false });
+
+    if (gameState.gameMode === GAME_MODES.CHAMPIONSHIP) {
+      gameState.championshipState = championship.init(activeChar);
+      gameState.selectedTrackId = championship.getCurrentTrackId();
+    } else {
+      gameState.championshipState = championship.reset();
+      gameState.selectedTrackId = TrackStorage.getById(trackId).id;
+    }
+
     characterSelect.hide();
     trackEditor.hide();
     startCountdown();
   }
 
+  function startNextChampionshipRound() {
+    if (gameState.gameMode !== GAME_MODES.CHAMPIONSHIP || !championship.state.active) return;
+    const nextTrackId = championship.advanceRound();
+    if (!nextTrackId) {
+      openCharacterSelect();
+      return;
+    }
+    gameState.selectedTrackId = nextTrackId;
+    startCountdown();
+  }
+
   async function testTrackFromEditor(trackJson) {
+    gameState.gameMode = GAME_MODES.SINGLE_RACE;
+    gameState.championshipState = championship.reset();
     gameState.editorTestTrack = trackJson;
     hud.setEditorTestMode(true);
     await selectCharacter(gameState.selectedCharacterId, { showSelectExpression: false });
@@ -187,6 +249,8 @@ async function bootstrap() {
   function openCharacterSelect() {
     gameState.screen = 'SELECT';
     gameState.editorTestTrack = null;
+    gameState.championshipState = championship.reset();
+    hud.setChampionshipRoundInfo(null);
     hud.setEditorTestMode(false);
     countdown.elapsed = 0;
     countdown.lastStep = null;
@@ -194,7 +258,11 @@ async function bootstrap() {
     hud.hideCountdown();
     trackEditor.hide();
     resetTrackAndPlayer();
-    characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId);
+    characterSelect.show(
+      gameState.selectedCharacterId,
+      gameState.selectedTrackId,
+      gameState.gameMode,
+    );
     sound.playClick();
   }
 
@@ -224,6 +292,15 @@ async function bootstrap() {
   });
 
   const characterSelect = new CharacterSelectController({
+    onModeChange: (mode) => {
+      gameState.gameMode = mode;
+      if (mode === GAME_MODES.CHAMPIONSHIP) {
+        selectTrack(championship.state.trackOrder[0]);
+      } else {
+        selectTrack(gameState.selectedTrackId);
+      }
+      sound.playClick();
+    },
     onSelectChange: (characterId) => {
       selectCharacter(characterId, { showSelectExpression: false });
       sound.playClick();
@@ -232,15 +309,15 @@ async function bootstrap() {
       selectTrack(trackId);
       sound.playClick();
     },
-    onConfirm: (characterId, trackId) => {
-      startRaceWithCharacter(characterId, trackId);
+    onConfirm: (characterId, trackId, mode) => {
+      startRaceWithCharacter(characterId, trackId, mode);
     },
     onOpenEditor: () => {
       openTrackEditor();
     },
   });
   characterSelect.attach();
-  characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId);
+  characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId, gameState.gameMode);
 
   // Expõe helpers globais para testes rápidos e futura integração com o Editor de Pistas
   window.O3R_STATE = gameState;
@@ -340,6 +417,20 @@ async function bootstrap() {
       if (player.isRaceFinished) {
         gameState.screen = 'FINISHED';
         hud.hideCountdown();
+
+        if (gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active) {
+          const summary = championship.recordRoundResult(
+            track,
+            player.finalStandings,
+            player.racePosition,
+            player.isTimeOver,
+          );
+          hud.update(player, 60, track);
+          hud.applyChampionshipSummary(summary);
+          hud.setFaceState(summary.qualified ? FACE_STATES.WIN : FACE_STATES.LOSE, 0, {
+            force: true,
+          });
+        }
       }
     },
     render: (_alpha, fps) => {

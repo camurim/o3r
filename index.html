@@ -188,13 +188,18 @@
               <div id="hud-end-card" class="timeover-card">
                 <span id="hud-end-badge" class="end-badge">RESULTADO</span>
                 <h2 id="hud-end-title" class="timeover-title">1º LUGAR!</h2>
+                <p id="hud-end-sub" class="end-subtitle" hidden></p>
                 <div class="end-stats-row">
                   <span class="end-stat">TEMPO: <strong id="hud-final-time">00:00.00</strong></span>
                   <span class="end-stat-sep">•</span>
                   <span class="end-stat">SCORE: <strong id="hud-final-score">000000</strong></span>
                 </div>
+                <div id="hud-final-podium" class="final-podium" hidden aria-label="Pódio final do Campeonato"></div>
                 <ol id="hud-standings-list" class="standings-grid" aria-label="Classificação final do 1º ao 10º"></ol>
                 <div class="timeover-actions">
+                  <button id="hud-next-round-btn" class="restart-btn restart-btn--next" type="button" hidden>
+                    PRÓXIMA CORRIDA
+                  </button>
                   <button id="hud-restart-btn" class="restart-btn" type="button">
                     CORRER NOVAMENTE (R)
                   </button>
@@ -202,7 +207,7 @@
                     VOLTAR AO EDITOR
                   </button>
                   <button id="hud-switch-pilot-btn" class="switch-pilot-btn" type="button">
-                    TROCAR PILOTO / PISTA
+                    MENU PRINCIPAL / TROCAR PILOTO
                   </button>
                 </div>
               </div>
@@ -217,15 +222,51 @@
           >
             <div class="select-panel">
               <div class="select-header">
-                <span class="select-kicker">O3R // SELECT RACER</span>
+                <span class="select-kicker">O3R // SELECT MODE &amp; RACER</span>
                 <h2 class="select-title">ESCOLHA SEU PILOTO</h2>
+              </div>
+
+              <!-- Game Mode Selector ('SINGLE_RACE' vs 'CHAMPIONSHIP') -->
+              <div class="mode-selector" role="radiogroup" aria-label="Modo de jogo">
+                <button
+                  id="mode-single-btn"
+                  class="mode-btn is-selected"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                  data-mode="SINGLE_RACE"
+                >
+                  <span class="mode-btn-title">CORRIDA ÚNICA</span>
+                  <span class="mode-btn-sub">Qualquer pista (oficiais + custom)</span>
+                </button>
+                <button
+                  id="mode-championship-btn"
+                  class="mode-btn"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                  data-mode="CHAMPIONSHIP"
+                >
+                  <span class="mode-btn-title">CAMPEONATO (WORLD TOUR)</span>
+                  <span class="mode-btn-sub">5 etapas progressivas • Top 4 avança</span>
+                </button>
               </div>
 
               <div id="select-cards-grid" class="select-cards-grid" role="listbox" aria-label="Pilotos disponíveis"></div>
 
-              <div class="select-track-section">
+              <!-- Single Race Track Selector -->
+              <div id="select-track-section" class="select-track-section">
                 <span class="select-track-label">PISTA</span>
                 <div id="select-tracks-grid" class="select-tracks-grid" role="radiogroup" aria-label="Pistas disponíveis"></div>
+              </div>
+
+              <!-- Championship 5-Stage Visual Roadmap -->
+              <div id="select-championship-roadmap" class="championship-roadmap" hidden>
+                <div class="roadmap-header">
+                  <span class="select-track-label">ROTEIRO WORLD TOUR — 5 ETAPAS</span>
+                  <span class="roadmap-rule">Dificuldade crescente • Termine no <strong>TOP 4</strong> para avançar</span>
+                </div>
+                <ol id="roadmap-steps" class="roadmap-steps"></ol>
               </div>
 
               <div class="select-footer">
@@ -298,15 +339,19 @@
                       <label for="ed-track-palette">PALETA</label>
                       <select id="ed-track-palette" class="ed-select">
                         <option value="sunset">Pôr do Sol (Sunset)</option>
+                        <option value="BEACH_TRACK_PALETTE">Praia do Atestado</option>
+                        <option value="DESERT_TRACK_PALETTE">Sertão da Planilha</option>
                         <option value="serra">Neblina da Serra</option>
+                        <option value="JUNGLE_TRACK_PALETTE">Selva do Burnout</option>
                       </select>
                     </div>
                     <div class="ed-field">
                       <label for="ed-track-difficulty">DIFICULDADE</label>
                       <select id="ed-track-difficulty" class="ed-select">
                         <option value="FÁCIL">FÁCIL</option>
-                        <option value="MÉDIA">MÉDIA</option>
+                        <option value="MÉDIO">MÉDIO</option>
                         <option value="TÉCNICA">TÉCNICA</option>
+                        <option value="DIFÍCIL">DIFÍCIL</option>
                         <option value="CUSTOM">CUSTOM</option>
                       </select>
                     </div>

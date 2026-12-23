@@ -43,9 +43,10 @@ export class TrafficManager {
       }
 
       const oldSegment = track.findSegment(car.z);
+      const aggression = car.steerAggression ?? 1.0;
 
       car.offset = clamp(
-        car.offset + this._computeSteerOffset(car, oldSegment, playerSegment, player, track),
+        car.offset + this._computeSteerOffset(car, oldSegment, playerSegment, player, track) * aggression,
         -0.82,
         0.82,
       );

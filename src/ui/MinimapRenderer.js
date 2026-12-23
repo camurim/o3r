@@ -96,8 +96,8 @@ export class MinimapRenderer {
 
     ctx.clearRect(0, 0, w, h);
 
-    // Traçado wireframe/neon (borda neon + asfalto escuro interno)
-    const accentColor = track.id === 'serra_do_cafe' ? PALETTE.ELECTRIC_CYAN : PALETTE.RETRO_MAGENTA;
+    // Traçado wireframe/neon (borda neon derivada da paleta da pista + asfalto escuro interno)
+    const accentColor = track.palette?.road?.LIGHT?.rumble || PALETTE.RETRO_MAGENTA;
 
     ctx.save();
     ctx.lineJoin = 'round';

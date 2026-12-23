@@ -98,6 +98,7 @@ export class Player {
     // Lap & Total Race tracking
     this.lap = 1;
     this.totalLaps = trackConfig?.laps || TOTAL_LAPS;
+    this.qualifyMaxPosition = trackConfig?.qualifyMaxPosition || 3;
     this.totalRaceDistance = trackConfig?.totalRaceDistance || 0;
     this.totalRaceTime = 0;
     this.currentLapTime = 0;
@@ -417,19 +418,19 @@ export class Player {
     // Condição definitiva de fim de corrida ao atingir 100% do percurso (linha de chegada)
     const targetRaceDist = track.totalRaceDistance || track.trackLength * this.totalLaps;
     if (this.raceStarted && !this.isRaceFinished && this.totalDistance >= targetRaceDist) {
-      const isPodium = this.racePosition <= 3;
-      this.raceResult = isPodium ? 'WIN' : 'LOSE';
-      if (isPodium) {
-        this.score += (4 - this.racePosition) * 2000;
+      const qualified = this.racePosition <= this.qualifyMaxPosition;
+      this.raceResult = qualified ? 'WIN' : 'LOSE';
+      if (qualified) {
+        this.score += Math.max(1, this.qualifyMaxPosition + 1 - this.racePosition) * 1800;
       }
       this.finalStandings = this._buildStandings(track);
       this._emitEvent(this.raceResult, {
-        reason: isPodium ? 'PODIUM' : 'OUT_OF_PODIUM',
+        reason: qualified ? 'QUALIFIED' : 'OUT_OF_CUTOFF',
         position: this.racePosition,
         standings: this.finalStandings,
       });
       if (sound) {
-        if (isPodium) sound.playCheckpoint();
+        if (qualified) sound.playCheckpoint();
         else sound.playTimeOver();
       }
     }
@@ -470,6 +471,7 @@ export class Player {
       for (let i = 0; i < track.racers.length; i++) {
         const r = track.racers[i];
         entries.push({
+          racerId: r.racerId || `rival_${i + 1}`,
           name: r.name || `RIVAL ${i + 1}`,
           isPlayer: false,
           distance: r.totalDistance || 0,
