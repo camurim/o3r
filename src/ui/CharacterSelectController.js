@@ -18,6 +18,9 @@ export class CharacterSelectController {
     this.cabinetFrame = document.getElementById('cabinet-frame');
     this.overlay = document.getElementById('character-select-screen');
     this.grid = document.getElementById('select-cards-grid');
+    this.pilotCounter = document.getElementById('select-pilot-counter');
+    this.pilotPrevBtn = document.getElementById('pilot-prev-btn');
+    this.pilotNextBtn = document.getElementById('pilot-next-btn');
     this.trackSection = document.getElementById('select-track-section');
     this.tracksGrid = document.getElementById('select-tracks-grid');
     this.trackCounter = document.getElementById('select-track-counter');
@@ -60,6 +63,33 @@ export class CharacterSelectController {
       this.editorBtn.addEventListener('click', () => {
         this.onOpenEditor();
       });
+    }
+
+    if (this.pilotPrevBtn) {
+      this.pilotPrevBtn.addEventListener('click', () => {
+        this._moveSelection(-1);
+        this.pilotPrevBtn.blur();
+      });
+    }
+
+    if (this.pilotNextBtn) {
+      this.pilotNextBtn.addEventListener('click', () => {
+        this._moveSelection(1);
+        this.pilotNextBtn.blur();
+      });
+    }
+
+    if (this.grid) {
+      this.grid.addEventListener(
+        'wheel',
+        (event) => {
+          if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+            event.preventDefault();
+            this.grid.scrollBy({ left: event.deltaY * 1.4, behavior: 'smooth' });
+          }
+        },
+        { passive: false },
+      );
     }
 
     if (this.trackPrevBtn) {
@@ -192,17 +222,27 @@ export class CharacterSelectController {
     if (this.cabinetFrame) this.cabinetFrame.classList.remove('is-select-screen');
   }
 
-  setSelected(characterId, { silent = false } = {}) {
-    const exists = this.availableCharacters.some((c) => c.id === characterId);
-    if (!exists) return;
+  setSelected(characterId, { silent = false, scroll = true } = {}) {
+    const selectedIdx = this.availableCharacters.findIndex((c) => c.id === characterId);
+    if (selectedIdx < 0) return;
 
     const changed = this.selectedId !== characterId;
     this.selectedId = characterId;
 
+    let selectedCard = null;
     for (const [id, entry] of this._cards.entries()) {
       const isSelected = id === this.selectedId;
       entry.card.classList.toggle('is-selected', isSelected);
       entry.card.setAttribute('aria-selected', String(isSelected));
+      if (isSelected) selectedCard = entry.card;
+    }
+
+    if (this.pilotCounter) {
+      this.pilotCounter.textContent = `${selectedIdx + 1} / ${this.availableCharacters.length}`;
+    }
+
+    if (scroll && selectedCard) {
+      selectedCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
 
     if (changed && !silent && this.onSelectChange) {
@@ -447,6 +487,20 @@ export class CharacterSelectController {
 
       this.grid.appendChild(card);
       this._cards.set(char.id, { card, faceCanvas, carCanvas });
+    }
+
+    const activeIdx = Math.max(
+      0,
+      this.availableCharacters.findIndex((c) => c.id === this.selectedId),
+    );
+    if (this.pilotCounter) {
+      this.pilotCounter.textContent = `${activeIdx + 1} / ${this.availableCharacters.length}`;
+    }
+    const activeEntry = this._cards.get(this.selectedId);
+    if (activeEntry?.card) {
+      requestAnimationFrame(() => {
+        activeEntry.card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+      });
     }
   }
 

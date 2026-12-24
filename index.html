@@ -325,7 +325,34 @@
                 </button>
               </div>
 
-              <div id="select-cards-grid" class="select-cards-grid" role="listbox" aria-label="Pilotos disponíveis"></div>
+              <!-- Pilot Selector (Horizontal Carousel) -->
+              <div class="select-pilot-section">
+                <div class="select-track-header">
+                  <span class="select-track-label">PILOTO</span>
+                  <span id="select-pilot-counter" class="select-track-counter">1 / 4</span>
+                </div>
+                <div class="pilot-carousel">
+                  <button
+                    id="pilot-prev-btn"
+                    class="track-carousel-btn pilot-carousel-btn"
+                    type="button"
+                    aria-label="Piloto anterior"
+                    title="Piloto anterior (←)"
+                  >
+                    ◀
+                  </button>
+                  <div id="select-cards-grid" class="select-cards-grid" role="listbox" aria-label="Pilotos disponíveis"></div>
+                  <button
+                    id="pilot-next-btn"
+                    class="track-carousel-btn pilot-carousel-btn"
+                    type="button"
+                    aria-label="Próximo piloto"
+                    title="Próximo piloto (→)"
+                  >
+                    ▶
+                  </button>
+                </div>
+              </div>
 
               <!-- Single Race Track Selector (Horizontal Carousel) -->
               <div id="select-track-section" class="select-track-section">
