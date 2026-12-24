@@ -1,5 +1,6 @@
 import { getCharacterVisualProfile, VEHICLE_TYPES } from '../config/characters.js';
 import { CAMERA_DEPTH, GAME_CONFIG, MAX_SPEED, PLAYER_Z } from '../config/constants.js';
+import { PLAYER_REACTION_ID } from '../config/reactions.js';
 import { SPRITE_BASE_SCALE } from '../config/sprites.js';
 import { PALETTE, ROAD_COLORS } from '../config/theme.js';
 import { exponentialFog, lerp, percentRemaining, project } from '../engine/math.js';
@@ -44,6 +45,7 @@ export class RoadRenderer {
     vehicleBundle = null,
     sceneryBundle = null,
     characterVehicles = null,
+    reactionManager = null,
   ) {
     const { width, height } = this;
     const { ROAD_WIDTH, CAMERA_HEIGHT, DRAW_DISTANCE, FOG_DENSITY, LANES } = GAME_CONFIG;
@@ -163,6 +165,7 @@ export class RoadRenderer {
             spriteX,
             spriteY,
             segment.clip,
+            reactionManager,
           );
         } else {
           this.sceneryRenderer.drawSprite(
@@ -178,6 +181,18 @@ export class RoadRenderer {
             segment.clip,
             sceneryBundle,
           );
+          if (reactionManager) {
+            const rivalW = car.sprite.w * spriteScale * (width / 2) * (SPRITE_BASE_SCALE * ROAD_WIDTH);
+            const rivalH = car.sprite.h * spriteScale * (width / 2) * (SPRITE_BASE_SCALE * ROAD_WIDTH);
+            const reactionScale = rivalW / Math.max(1, width * 0.27);
+            reactionManager.renderReaction(ctx, car.racerId || `rival_${car.id}`, {
+              anchorX: spriteX,
+              anchorY: spriteY - rivalH,
+              scale: reactionScale,
+              clipY: segment.clip,
+              isHover: false,
+            });
+          }
         }
       }
 
@@ -235,9 +250,19 @@ export class RoadRenderer {
     this._lastRenderTime = now;
 
     const hillSlope = playerSegment.p2.world.y - playerSegment.p1.world.y;
-    this.drawPlayer(ctx, player, hillSlope, vehicleBundle, renderDt);
+    this.drawPlayer(ctx, player, hillSlope, vehicleBundle, renderDt, reactionManager);
     this._updateAndDrawNitroEffects(ctx, player, renderDt);
     this._updateAndDrawPickupParticles(ctx, player, renderDt);
+
+    // Sinal / reação visual flutuante acima do carro do jogador
+    if (reactionManager) {
+      reactionManager.renderReaction(ctx, PLAYER_REACTION_ID, {
+        anchorX: centerX,
+        anchorY: destY,
+        scale: 1,
+        isHover: vehicleType === VEHICLE_TYPES.HOVER,
+      });
+    }
 
     ctx.restore();
   }
@@ -246,7 +271,19 @@ export class RoadRenderer {
    * Renderiza um personagem selecionável atuando como rival na pista usando sua
    * spritesheet 3x2, delegando sombra/turbinas/elevação ao módulo vehicleEffects.
    */
-  _drawCharacterRival(ctx, width, roadWidth, rivalBundle, car, segmentCurve, scale, destX, destY, clipY) {
+  _drawCharacterRival(
+    ctx,
+    width,
+    roadWidth,
+    rivalBundle,
+    car,
+    segmentCurve,
+    scale,
+    destX,
+    destY,
+    clipY,
+    reactionManager = null,
+  ) {
     const turnState = segmentCurve <= -2 ? 'left' : segmentCurve >= 2 ? 'right' : 'straight';
     const frame = rivalBundle.getFrameRect(turnState, false);
     if (!frame || !frame.image) return;
@@ -315,6 +352,16 @@ export class RoadRenderer {
     );
 
     renderVehicleEffects(vehicleType, ctx, null, { ...effectParams, phase: 'over' });
+
+    if (reactionManager) {
+      reactionManager.renderReaction(ctx, car.racerId || characterId, {
+        anchorX: drawCenterX,
+        anchorY: y,
+        scale: scaleFactor,
+        clipY,
+        isHover: vehicleType === VEHICLE_TYPES.HOVER,
+      });
+    }
   }
 
   drawPolygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
@@ -394,7 +441,7 @@ export class RoadRenderer {
    * elevação, sombra, partículas e efeitos de propulsão ('wheeled' ou 'hover')
    * ao módulo vehicleEffects.js sem condicionais por personagem.
    */
-  drawPlayer(ctx, player, hillSlope, vehicleBundle, dt = GAME_CONFIG.STEP) {
+  drawPlayer(ctx, player, hillSlope, vehicleBundle, dt = GAME_CONFIG.STEP, reactionManager = null) {
     const frame = vehicleBundle
       ? vehicleBundle.getFrameRect(player.turnState, player.isLookingBack)
       : null;
@@ -501,6 +548,16 @@ export class RoadRenderer {
         ctx.fillStyle = brakeGlow;
         ctx.fillRect(gx - glowRadius, glowY - glowRadius, glowRadius * 2, glowRadius * 2);
       }
+    }
+
+    // Sinal / reação visual flutuante acima do carro do jogador
+    if (reactionManager) {
+      reactionManager.renderReaction(ctx, PLAYER_REACTION_ID, {
+        anchorX: centerX,
+        anchorY: destY,
+        scale: 1,
+        isHover: vehicleType === VEHICLE_TYPES.HOVER,
+      });
     }
 
     ctx.restore();
@@ -630,6 +687,16 @@ export class RoadRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText('O3R', 0, -39);
 
+    // Sinal / reação visual flutuante acima do carro do jogador
+    if (reactionManager) {
+      reactionManager.renderReaction(ctx, PLAYER_REACTION_ID, {
+        anchorX: centerX,
+        anchorY: destY,
+        scale: 1,
+        isHover: vehicleType === VEHICLE_TYPES.HOVER,
+      });
+    }
+
     ctx.restore();
   }
 
@@ -732,6 +799,16 @@ export class RoadRenderer {
       ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Sinal / reação visual flutuante acima do carro do jogador
+    if (reactionManager) {
+      reactionManager.renderReaction(ctx, PLAYER_REACTION_ID, {
+        anchorX: centerX,
+        anchorY: destY,
+        scale: 1,
+        isHover: vehicleType === VEHICLE_TYPES.HOVER,
+      });
+    }
+
     ctx.restore();
   }
 
@@ -780,6 +857,16 @@ export class RoadRenderer {
       ctx.arc(p.x, p.y, p.size * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
       ctx.fill();
     }
+    // Sinal / reação visual flutuante acima do carro do jogador
+    if (reactionManager) {
+      reactionManager.renderReaction(ctx, PLAYER_REACTION_ID, {
+        anchorX: centerX,
+        anchorY: destY,
+        scale: 1,
+        isHover: vehicleType === VEHICLE_TYPES.HOVER,
+      });
+    }
+
     ctx.restore();
   }
 

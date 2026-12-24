@@ -4,6 +4,7 @@ import {
   getCharacterById,
 } from './config/characters.js';
 import { GAME_CONFIG, IS_DEBUG_BUILD } from './config/constants.js';
+import { PLAYER_REACTION_ID, REACTION_ANIMATIONS } from './config/reactions.js';
 import { ALL_TRACK_SPRITES, FACE_STATES } from './config/sprites.js';
 import { DEFAULT_TRACK_ID } from './config/tracks.js';
 import { AssetLoader } from './engine/AssetLoader.js';
@@ -12,6 +13,7 @@ import { InputManager } from './engine/InputManager.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { TrackStorage } from './engine/TrackStorage.js';
 import { ParallaxBackground } from './render/ParallaxBackground.js';
+import { ReactionManager } from './render/reactionManager.js';
 import { RoadRenderer } from './render/RoadRenderer.js';
 import { CharacterSelectController } from './ui/CharacterSelectController.js';
 import { HudController } from './ui/HudController.js';
@@ -104,6 +106,18 @@ async function bootstrap() {
   player.reset(track);
   const background = new ParallaxBackground(canvas.width, canvas.height, track.palette);
   const renderer = new RoadRenderer(canvas.width, canvas.height);
+  const reactions = new ReactionManager();
+
+  // Helper de teste rápido no console: window.testReaction('LOW_FUEL', { duration: 3, animation: 'shake' })
+  window.testReaction = (reactionId = 'LOW_FUEL', options = {}) => {
+    const targetId = options.entityId || PLAYER_REACTION_ID;
+    const duration = options.duration ?? 3.0;
+    const ok = reactions.triggerReaction(targetId, reactionId, { ...options, duration });
+    if (!ok) {
+      console.warn(`[O3R] Reação "${reactionId}" não encontrada em REACTION_TYPES.`);
+    }
+    return ok;
+  };
   const hud = new HudController({
     onToggleMute: () => sound.toggleMute(),
     onTogglePause: () => togglePause(),
@@ -150,6 +164,7 @@ async function bootstrap() {
     hud.setTrack(track);
     player.reset(track);
     renderer.resetEffects();
+    reactions.clearAll();
     hud.resetTelemetry();
   }
 
@@ -223,6 +238,7 @@ async function bootstrap() {
     hud.setTrack(track);
     player.reset(track);
     renderer.resetEffects();
+    reactions.clearAll();
     hud.resetPortrait();
     hud.resetTelemetry();
     input.clearJustPressed();
@@ -230,6 +246,7 @@ async function bootstrap() {
 
   function startCountdown(trackOverride = null) {
     resetTrackAndPlayer(trackOverride);
+    reactions.clearAll();
     countdown.elapsed = 0;
     countdown.lastStep = '3';
     countdown.goFadeTimer = 0;
@@ -499,9 +516,46 @@ async function bootstrap() {
       }
       traffic.update(dt, track, player);
       player.update(dt, inputState, track, sound);
-      hud.handleRaceEvents(player.consumeEvents());
+      const raceEvents = player.consumeEvents();
+      hud.handleRaceEvents(raceEvents);
+
+      // Pontos de extensão para futuras reações visuais flutuantes por evento de corrida
+      for (let i = 0; i < raceEvents.length; i++) {
+        const ev = raceEvents[i];
+        if (ev.type === 'OVERTAKE') {
+          // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'HAPPY');
+        } else if (ev.type === 'OVERTAKEN' || ev.type === 'COLLISION') {
+          // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'ANGRY');
+        } else if (ev.type === 'NITRO_START') {
+          // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'HEART');
+        }
+      }
+      if (inputState.tauntTriggered) {
+        // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'HAPPY');
+      }
+
+      // Gatilho de combustível baixo (<= 25%: 'pulse' amarelo | 0%: 'shake' vermelho intenso)
+      const isFuelCritical = player.raceStarted && !player.isRaceFinished && player.fuel <= 25;
+      reactions.setPersistentReaction(
+        PLAYER_REACTION_ID,
+        'LOW_FUEL',
+        isFuelCritical,
+        player.isOutOfFuel
+          ? {
+              animation: REACTION_ANIMATIONS.SHAKE,
+              color: '#FF4F5E',
+              glowColor: '#D92B3A',
+            }
+          : {
+              animation: REACTION_ANIMATIONS.PULSE,
+              color: '#FFD60A',
+              glowColor: '#FF9E2C',
+            },
+      );
+      reactions.update(dt);
 
       if (player.isRaceFinished) {
+        reactions.clearAll();
         gameState.screen = 'FINISHED';
         hud.hideCountdown();
 
@@ -530,6 +584,7 @@ async function bootstrap() {
         vehicleBundle,
         sceneryBundle,
         assets.vehicles,
+        reactions,
       );
       if (gameState.screen !== 'SELECT' && gameState.screen !== 'EDITOR') {
         hud.update(player, fps, track);
@@ -543,6 +598,7 @@ async function bootstrap() {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       document.removeEventListener('fullscreenchange', syncFullscreenButton);
+      delete window.testReaction;
       loop.stop();
       input.detach();
       characterSelect.detach();
