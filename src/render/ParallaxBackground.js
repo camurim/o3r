@@ -26,20 +26,24 @@ export class ParallaxBackground {
     this.cityCanvas = this._createCityLayer(this.width, Math.round(this.height * 0.28));
   }
 
-  render(ctx, player, playerY) {
-    const { width, height } = this;
+  render(ctx, player, playerY, viewWidth = this.width, viewHeight = this.height) {
+    const width = viewWidth || this.width;
+    const height = viewHeight || this.height;
     const resolution = height / 480;
+    const baseHorizonY = Math.round(height * 0.52);
+    const verticalScale = height / this.height;
 
     // Vertical horizon shift on hills (clamped so sky always covers top)
     const skyShiftY = Math.round(resolution * GAME_CONFIG.PARALLAX.SKY_SPEED * playerY);
     const mountainShiftY = Math.round(resolution * GAME_CONFIG.PARALLAX.MOUNTAIN_SPEED * playerY);
     const cityShiftY = Math.round(resolution * GAME_CONFIG.PARALLAX.CITY_SPEED * playerY);
 
-    const horizon = this.horizonY + Math.max(-90, Math.min(90, skyShiftY));
+    const maxShift = Math.round(90 * verticalScale);
+    const horizon = baseHorizonY + Math.max(-maxShift, Math.min(maxShift, skyShiftY));
 
     // 1. Sky Gradient (per-track palette)
     const sky = this.palette.sky;
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon + 60);
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon + Math.round(60 * verticalScale));
     skyGrad.addColorStop(0.0, sky.top);
     skyGrad.addColorStop(0.32, sky.upper);
     skyGrad.addColorStop(0.68, sky.mid);
@@ -55,8 +59,8 @@ export class ParallaxBackground {
     for (let i = 0; i < this.stars.length; i++) {
       const s = this.stars[i];
       const sx = ((s.x - starScroll) % width + width) % width;
-      const sy = s.y + skyShiftY * 0.25;
-      if (sy > 0 && sy < horizon - 40) {
+      const sy = s.y * verticalScale + skyShiftY * 0.25;
+      if (sy > 0 && sy < horizon - 20 * verticalScale) {
         ctx.globalAlpha = s.alpha;
         ctx.fillRect(sx, sy, s.size, s.size);
       }
@@ -69,13 +73,19 @@ export class ParallaxBackground {
     const sunY = horizon - sunRadius * 0.35;
     this._drawRetroSun(ctx, sunX, sunY, sunRadius);
 
-    // 4. Far Parallax: Synthwave Mountain Range
-    const mountainY = horizon - this.mountainCanvas.height + 36 + Math.max(-70, Math.min(70, mountainShiftY));
-    this._drawTiledLayer(ctx, this.mountainCanvas, player.mountainOffset, mountainY);
+    // 4. Far Parallax: Synthwave Mountain Range (scaled to viewport height)
+    const mountainH = Math.round(this.mountainCanvas.height * verticalScale);
+    const mountainClamp = Math.round(70 * verticalScale);
+    const mountainY =
+      horizon - mountainH + Math.round(36 * verticalScale) + Math.max(-mountainClamp, Math.min(mountainClamp, mountainShiftY));
+    this._drawTiledLayer(ctx, this.mountainCanvas, player.mountainOffset, mountainY, width, mountainH);
 
-    // 5. Near Parallax: OutOfOffice City Skyline & Palms
-    const cityY = horizon - this.cityCanvas.height + 44 + Math.max(-95, Math.min(95, cityShiftY));
-    this._drawTiledLayer(ctx, this.cityCanvas, player.cityOffset, cityY);
+    // 5. Near Parallax: OutOfOffice City Skyline & Palms (scaled to viewport height)
+    const cityH = Math.round(this.cityCanvas.height * verticalScale);
+    const cityClamp = Math.round(95 * verticalScale);
+    const cityY =
+      horizon - cityH + Math.round(44 * verticalScale) + Math.max(-cityClamp, Math.min(cityClamp, cityShiftY));
+    this._drawTiledLayer(ctx, this.cityCanvas, player.cityOffset, cityY, width, cityH);
   }
 
   _drawRetroSun(ctx, cx, cy, radius) {
@@ -119,9 +129,9 @@ export class ParallaxBackground {
     ctx.restore();
   }
 
-  _drawTiledLayer(ctx, layerCanvas, offset, destY) {
-    const w = layerCanvas.width;
-    const h = layerCanvas.height;
+  _drawTiledLayer(ctx, layerCanvas, offset, destY, destW = layerCanvas.width, destH = layerCanvas.height) {
+    const w = destW;
+    const h = destH;
     const scrollX = Math.floor((((offset % 1) + 1) % 1) * w);
 
     ctx.drawImage(layerCanvas, -scrollX, destY, w, h);

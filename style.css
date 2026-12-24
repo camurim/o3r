@@ -148,6 +148,22 @@ body {
   color: var(--text-muted);
 }
 
+.gamepad-chip {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.28rem 0.62rem;
+  border-radius: 4px;
+  background: rgba(0, 212, 255, 0.14);
+  border: 1px solid rgba(0, 212, 255, 0.6);
+  color: var(--electric-cyan);
+  box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+}
+
+.gamepad-chip[hidden] {
+  display: none;
+}
+
 .fullscreen-btn {
   cursor: pointer;
   display: inline-flex;
@@ -256,6 +272,15 @@ body.is-fullscreen .cabinet-frame {
 .cabinet-frame.is-select-screen .hud-overlay {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Em modo 2P Split-Screen, as HUDs de cada jogador são desenhadas no Canvas por viewport */
+.cabinet-frame.is-split-screen .hud-top-row .hud-panel--score,
+.cabinet-frame.is-split-screen .hud-top-row .hud-timer-cluster,
+.cabinet-frame.is-split-screen .hud-top-row .hud-panel--minimap,
+.cabinet-frame.is-split-screen .hud-bottom-row,
+.cabinet-frame.is-split-screen .speech-bubble {
+  display: none;
 }
 
 /* Subtle CRT Scanline Overlay */
@@ -1889,6 +1914,112 @@ body.is-fullscreen .cabinet-frame {
 
 .select-header {
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.player-count-selector {
+  margin-top: 0.18rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.22rem;
+  border-radius: 999px;
+  background: rgba(14, 7, 30, 0.82);
+  border: 1.5px solid rgba(0, 212, 255, 0.45);
+}
+
+.player-count-btn {
+  cursor: pointer;
+  padding: 0.26rem 0.9rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-title);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.player-count-btn:hover {
+  color: #ffffff;
+}
+
+.player-count-btn.is-selected {
+  color: var(--deep-night);
+  background: linear-gradient(90deg, var(--electric-cyan) 0%, var(--sunset-gold) 100%);
+  box-shadow: 0 0 14px rgba(0, 212, 255, 0.55);
+}
+
+.mode-selector[hidden] {
+  display: none;
+}
+
+.char-card.is-p1-selected {
+  border-color: var(--electric-cyan);
+  box-shadow:
+    0 0 0 2px rgba(0, 212, 255, 0.55),
+    0 0 24px rgba(0, 212, 255, 0.55);
+}
+
+.char-card.is-p2-selected {
+  border-color: var(--retro-magenta);
+  box-shadow:
+    0 0 0 2px rgba(255, 46, 136, 0.55),
+    0 0 24px rgba(255, 46, 136, 0.55);
+}
+
+.char-card.is-p1-selected.is-p2-selected {
+  border-color: var(--sunset-gold);
+  box-shadow:
+    -4px 0 18px rgba(0, 212, 255, 0.65),
+    4px 0 18px rgba(255, 46, 136, 0.65);
+}
+
+.char-player-tag {
+  position: absolute;
+  top: -10px;
+  font-family: var(--font-title);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  padding: 0.12rem 0.52rem;
+  border-radius: 999px;
+  color: var(--deep-night);
+  z-index: 2;
+}
+
+.char-player-tag[hidden] {
+  display: none;
+}
+
+.char-player-tag--p1 {
+  left: 10px;
+  background: var(--electric-cyan);
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.8);
+}
+
+.char-player-tag--p2 {
+  right: 10px;
+  background: var(--retro-magenta);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 46, 136, 0.8);
+}
+
+.char-player-tag.is-ready {
+  outline: 2px solid #ffffff;
+}
+
+.hint-p1 {
+  color: var(--electric-cyan);
+  font-weight: 700;
+}
+
+.hint-p2 {
+  color: var(--retro-magenta);
+  font-weight: 700;
 }
 
 .select-kicker {

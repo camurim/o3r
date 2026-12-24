@@ -53,7 +53,14 @@ export const DICK_BIGODISTA_QUOTES = Object.freeze([
  * 5-speed gearbox, score, and race position.
  */
 export class Player {
-  constructor(character = getCharacterById(DEFAULT_CHARACTER_ID)) {
+  constructor(
+    character = getCharacterById(DEFAULT_CHARACTER_ID),
+    { playerIndex = 0, startZ = 0, startX = 0 } = {},
+  ) {
+    this.playerIndex = playerIndex;
+    this.id = `p${playerIndex + 1}`;
+    this.startZ = startZ;
+    this.startX = startX;
     this._lastQuoteIndex = -1;
     this.bestLapTime = this._loadBestLap();
     this.setCharacter(character);
@@ -68,10 +75,14 @@ export class Player {
     this._lastQuoteIndex = -1;
   }
 
-  reset(trackConfig = null) {
-    this.position = 0; // Camera Z along track
-    this.x = 0; // Lateral offset (-1..1 is on-road)
+  reset(trackConfig = null, { startZ = this.startZ, startX = this.startX } = {}) {
+    this.startZ = startZ;
+    this.startX = startX;
+    this.position = startZ; // Camera Z along track
+    this.x = startX; // Lateral offset (-1..1 is on-road)
     this.speed = 0;
+    this.maxSpeed = PHYSICS.MAX_SPEED;
+    this.accel = PHYSICS.ACCEL;
     this.steer = 0; // Continuous steering intensity (-1..1)
     this.tiltAngle = 0; // Combined steer + curve tilt (-1..1)
     this.turnState = 'straight'; // left | straight | right
@@ -80,6 +91,13 @@ export class Player {
     this.isBraking = false;
     this.isOffRoad = false;
     this.crashTimer = 0;
+
+    // Estado visual / HUD individual por jogador (pronto para HUDs independentes em 2P)
+    this.faceState = 'NEUTRAL';
+    this.faceTimer = 0;
+    this.reactionState = null;
+    this.hudFlash = null;
+    this._pvpCooldown = 0;
 
     // Parallax horizontal scroll offsets (0..1)
     this.skyOffset = 0;
@@ -136,7 +154,49 @@ export class Player {
     this.totalRaceTime = 0;
     this.currentLapTime = 0;
     this.lastLapTime = null;
+    this.finishRank = null;
     this.finalStandings = null;
+  }
+
+  // Aliases ergonômicos para interoperabilidade com módulos de split-screen / engine
+  get playerX() {
+    return this.x;
+  }
+
+  set playerX(val) {
+    this.x = val;
+  }
+
+  get offRoad() {
+    return this.isOffRoad;
+  }
+
+  get hillOffset() {
+    return this.mountainOffset;
+  }
+
+  set hillOffset(val) {
+    this.mountainOffset = val;
+  }
+
+  get treeOffset() {
+    return this.cityOffset;
+  }
+
+  set treeOffset(val) {
+    this.cityOffset = val;
+  }
+
+  get lapTime() {
+    return this.currentLapTime;
+  }
+
+  get totalTime() {
+    return this.totalRaceTime;
+  }
+
+  get finished() {
+    return this.isRaceFinished;
   }
 
   get speedPercent() {
@@ -183,7 +243,32 @@ export class Player {
   }
 
   _emitEvent(type, payload = {}) {
-    this._events.push({ type, ...payload });
+    this._events.push({ type, playerId: this.id, playerIndex: this.playerIndex, ...payload });
+  }
+
+  /**
+   * Atualiza o estado facial individual deste jogador (usado pelos retratos P1/P2).
+   */
+  setFaceState(state, durationMs = 2000) {
+    this.faceState = state || 'NEUTRAL';
+    this.faceTimer = durationMs > 0 ? durationMs / 1000 : 0;
+  }
+
+  /**
+   * Força a finalização da corrida para este jogador (ex: fim do timer de 10s em 2P).
+   */
+  forceFinish(track, otherPlayers = []) {
+    if (this.isRaceFinished) return;
+    const qualified = this.racePosition <= this.qualifyMaxPosition;
+    this.raceResult = qualified ? 'WIN' : 'LOSE';
+    this.finishRank = this.racePosition;
+    this.finalStandings = this._buildStandings(track, otherPlayers);
+    this.setFaceState(this.raceResult === 'WIN' ? 'WIN' : 'LOSE', 0);
+    this._emitEvent(this.raceResult, {
+      reason: 'FINISH_TIMEOUT',
+      position: this.racePosition,
+      standings: this.finalStandings,
+    });
   }
 
   triggerTaunt(duration = TAUNT_DURATION_SECONDS, sound = null) {
@@ -250,11 +335,22 @@ export class Player {
     }
   }
 
-  update(dt, input, track, sound = null) {
+  update(dt, input, track, sound = null, otherPlayers = []) {
     if (input.restartTriggered) {
       this.reset(track);
       if (sound) sound.playClick();
       return;
+    }
+
+    if (this.faceTimer > 0) {
+      this.faceTimer = Math.max(0, this.faceTimer - dt);
+      if (this.faceTimer === 0 && !this.isRaceFinished) {
+        this.faceState = 'NEUTRAL';
+      }
+    }
+
+    if (this._pvpCooldown > 0) {
+      this._pvpCooldown = Math.max(0, this._pvpCooldown - dt);
     }
 
     const playerSegment = track.findSegment(this.position + PLAYER_Z);
@@ -469,6 +565,52 @@ export class Player {
       }
     }
 
+    // Colisão P1 vs P2 (bump lateral + perda proporcional de velocidade + reação ANGRY)
+    if (this.raceStarted && !this.isRaceFinished && otherPlayers.length > 0 && this._pvpCooldown <= 0) {
+      for (let i = 0; i < otherPlayers.length; i++) {
+        const other = otherPlayers[i];
+        if (!other || other === this || other.isRaceFinished) continue;
+
+        let dz = Math.abs(this.position - other.position);
+        if (dz > track.trackLength * 0.5) {
+          dz = track.trackLength - dz;
+        }
+
+        if (
+          dz <= track.segmentLength * 1.15 &&
+          overlap(this.x, PLAYER_COLLISION_WIDTH, other.x, PLAYER_COLLISION_WIDTH, 0.88)
+        ) {
+          const pushDir = this.x === other.x ? (this.playerIndex === 0 ? -1 : 1) : this.x < other.x ? -1 : 1;
+          const bumpStrength = 0.26;
+
+          this.x = clamp(this.x + pushDir * bumpStrength, -PHYSICS.MAX_LATERAL_X, PHYSICS.MAX_LATERAL_X);
+          other.x = clamp(other.x - pushDir * bumpStrength, -PHYSICS.MAX_LATERAL_X, PHYSICS.MAX_LATERAL_X);
+
+          // Perda de velocidade proporcional ao impacto
+          if (this.speed >= other.speed) {
+            this.speed *= 0.82;
+            other.speed *= 0.91;
+          } else {
+            this.speed *= 0.91;
+            other.speed *= 0.82;
+          }
+
+          this._pvpCooldown = 0.35;
+          other._pvpCooldown = 0.35;
+
+          this.hudFlash = 'danger';
+          other.hudFlash = 'danger';
+          this.setFaceState('ANGRY', 2000);
+          other.setFaceState('ANGRY', 2000);
+
+          this._triggerCrash(sound, 'player');
+          other._triggerCrash(null, 'player');
+          collided = true;
+          break;
+        }
+      }
+    }
+
     // Coleta de galões de combustível na pista (checa segmento atual e o próximo para boa resposta em alta velocidade)
     if (this.raceStarted && !this.isRaceFinished) {
       const nextSegment = track.segments[(playerSegment.index + 1) % track.segments.length];
@@ -525,10 +667,23 @@ export class Player {
       }
 
       const prevRacePos = this.racePosition;
-      if (track.racers?.length) {
+      if (track.racers?.length || otherPlayers.length > 0) {
         let aheadCount = 0;
-        for (let i = 0; i < track.racers.length; i++) {
-          if ((track.racers[i].totalDistance || 0) > this.totalDistance) {
+        if (track.racers?.length) {
+          for (let i = 0; i < track.racers.length; i++) {
+            if ((track.racers[i].totalDistance || 0) > this.totalDistance) {
+              aheadCount += 1;
+            }
+          }
+        }
+        // Compara também contra os outros jogadores humanos (P1 vs P2)
+        for (let i = 0; i < otherPlayers.length; i++) {
+          const other = otherPlayers[i];
+          if (!other || other === this) continue;
+          if (
+            other.totalDistance > this.totalDistance ||
+            (other.totalDistance === this.totalDistance && other.playerIndex < this.playerIndex)
+          ) {
             aheadCount += 1;
           }
         }
@@ -539,8 +694,10 @@ export class Player {
       }
 
       if (this.racePosition < prevRacePos || overtookRival) {
+        this.setFaceState('LAUGH', 2000);
         this._emitEvent('OVERTAKE', { position: this.racePosition });
       } else if (this.racePosition > prevRacePos || overtakenByRival) {
+        this.setFaceState('ANGRY', 2000);
         this._emitEvent('OVERTAKEN', { position: this.racePosition });
       }
     }
@@ -570,10 +727,12 @@ export class Player {
     if (this.raceStarted && !this.isRaceFinished && this.totalDistance >= targetRaceDist) {
       const qualified = this.racePosition <= this.qualifyMaxPosition;
       this.raceResult = qualified ? 'WIN' : 'LOSE';
+      this.finishRank = this.racePosition;
       if (qualified) {
         this.score += Math.max(1, this.qualifyMaxPosition + 1 - this.racePosition) * 1800;
       }
-      this.finalStandings = this._buildStandings(track);
+      this.finalStandings = this._buildStandings(track, otherPlayers);
+      this.setFaceState(this.raceResult === 'WIN' ? 'WIN' : 'LOSE', 0);
       this._emitEvent(this.raceResult, {
         reason: qualified ? 'QUALIFIED' : 'OUT_OF_CUTOFF',
         position: this.racePosition,
@@ -609,16 +768,34 @@ export class Player {
     }
   }
 
-  _buildStandings(track) {
+  _buildStandings(track, otherPlayers = []) {
     const targetDist = track.totalRaceDistance || track.trackLength * this.totalLaps;
+    const isMultiplayer = otherPlayers.length > 0;
     const entries = [
       {
-        name: this.characterName || 'VOCÊ',
+        racerId: this.id,
+        name: isMultiplayer ? `${this.characterName || 'P1'} (P${this.playerIndex + 1})` : this.characterName || 'VOCÊ',
         isPlayer: true,
+        playerIndex: this.playerIndex,
+        finishRank: this.finishRank,
         distance: this.totalDistance,
         progress: clamp(this.totalDistance / Math.max(1, targetDist), 0, 1),
       },
     ];
+
+    for (let i = 0; i < otherPlayers.length; i++) {
+      const other = otherPlayers[i];
+      if (!other || other === this) continue;
+      entries.push({
+        racerId: other.id,
+        name: `${other.characterName || `P${other.playerIndex + 1}`} (P${other.playerIndex + 1})`,
+        isPlayer: true,
+        playerIndex: other.playerIndex,
+        finishRank: other.finishRank,
+        distance: other.totalDistance || 0,
+        progress: clamp((other.totalDistance || 0) / Math.max(1, targetDist), 0, 1),
+      });
+    }
 
     if (track.racers?.length) {
       for (let i = 0; i < track.racers.length; i++) {
@@ -627,6 +804,7 @@ export class Player {
           racerId: r.racerId || `rival_${i + 1}`,
           name: r.name || `RIVAL ${i + 1}`,
           isPlayer: false,
+          finishRank: null,
           distance: r.totalDistance || 0,
           progress: clamp((r.totalDistance || 0) / Math.max(1, targetDist), 0, 1),
         });
@@ -735,4 +913,46 @@ export class Player {
       // Ignore storage quota / private mode errors
     }
   }
+}
+
+/**
+ * Atualiza física, combustível, nitro, pickups, curvas, fora-da-pista,
+ * colisões (rivais + P1 vs P2) e classificação de um único jogador.
+ *
+ * @param {Player} player
+ * @param {object} input
+ * @param {number} dt
+ * @param {object} track
+ * @param {Array<object>} _rivals
+ * @param {Array<Player>} [otherPlayers=[]]
+ * @param {object | null} [sound=null]
+ */
+export function updatePlayer(player, input, dt, track, _rivals = [], otherPlayers = [], sound = null) {
+  player.update(dt, input, track, sound, otherPlayers);
+}
+
+/**
+ * Fábrica modular de estado individual por jogador (P1 / P2).
+ * Encapsula física, posição, recursos (fuel/nitro), voltas e estado visual/HUD.
+ *
+ * @param {number} playerIndex - 0 para P1 ('p1'), 1 para P2 ('p2')
+ * @param {string} [characterId=DEFAULT_CHARACTER_ID]
+ * @param {number} [startZ=0]
+ * @param {number} [startX=0]
+ * @param {object | null} [trackConfig=null]
+ * @returns {Player}
+ */
+export function createPlayerState(
+  playerIndex = 0,
+  characterId = DEFAULT_CHARACTER_ID,
+  startZ = 0,
+  startX = 0,
+  trackConfig = null,
+) {
+  const character = getCharacterById(characterId);
+  const player = new Player(character, { playerIndex, startZ, startX });
+  if (trackConfig) {
+    player.reset(trackConfig, { startZ, startX });
+  }
+  return player;
 }

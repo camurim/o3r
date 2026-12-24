@@ -82,6 +82,7 @@ export class HudController {
       tlLabel: document.getElementById('tl-label'),
     };
 
+    this.cabinetFrame = document.getElementById('cabinet-frame');
     this._cache = {};
     this._ledElements = this._buildLedScale();
     this._fuelSegElements = this._buildFuelSegments();
@@ -175,6 +176,66 @@ export class HudController {
     if (this.el.backEditorBtn) this.el.backEditorBtn.hidden = !show;
     if (this.el.endEditorBtn) this.el.endEditorBtn.hidden = !show;
     if (this.el.pauseEditorBtn) this.el.pauseEditorBtn.hidden = !show;
+  }
+
+  setSplitScreenMode(enabled) {
+    if (this.cabinetFrame) {
+      this.cabinetFrame.classList.toggle('is-split-screen', Boolean(enabled));
+    }
+  }
+
+  /**
+   * Exibe o resultado do duelo 2P ('P1 VENCEU!' ou 'P2 VENCEU!'),
+   * colocação geral de ambos no grid de 10 carros e seus tempos totais.
+   */
+  applyMultiplayerSummary(players, standings) {
+    if (!players || players.length < 2) return;
+    const [p1, p2] = players;
+    const p1Rank = p1.finishRank ?? p1.racePosition;
+    const p2Rank = p2.finishRank ?? p2.racePosition;
+
+    let winner = null;
+    if (p1Rank < p2Rank) winner = p1;
+    else if (p2Rank < p1Rank) winner = p2;
+    else if ((p1.totalDistance || 0) >= (p2.totalDistance || 0)) winner = p1;
+    else winner = p2;
+
+    const p1Won = winner === p1;
+    const winnerLabel = p1Won ? 'P1 VENCEU!' : 'P2 VENCEU!';
+
+    // Trava retrato do vencedor em WIN e do outro em LOSE
+    p1.setFaceState(p1Won ? FACE_STATES.WIN : FACE_STATES.LOSE, 0);
+    p2.setFaceState(p1Won ? FACE_STATES.LOSE : FACE_STATES.WIN, 0);
+
+    if (this.el.timeOver) this.el.timeOver.hidden = false;
+    if (this.el.endCard) {
+      this.el.endCard.classList.add('is-win');
+      this.el.endCard.classList.remove('is-world-tour-end');
+    }
+    if (this.el.endBadge) {
+      this.el.endBadge.textContent = 'DUELO 2 JOGADORES • RESULTADO FINAL';
+    }
+    if (this.el.endTitle) {
+      this.el.endTitle.textContent = winnerLabel;
+    }
+    if (this.el.endSub) {
+      this.el.endSub.hidden = false;
+      const t1 = this._formatRaceTime(p1.totalRaceTime || 0);
+      const t2 = this._formatRaceTime(p2.totalRaceTime || 0);
+      this.el.endSub.textContent = `P1 (${p1.characterName.toUpperCase()}): ${p1Rank}º • ${t1}   |   P2 (${p2.characterName.toUpperCase()}): ${p2Rank}º • ${t2}`;
+    }
+    if (this.el.finalPodium) this.el.finalPodium.hidden = true;
+    if (this.el.nextRoundBtn) this.el.nextRoundBtn.hidden = true;
+    if (this.el.restartBtn) {
+      this.el.restartBtn.hidden = false;
+      this.el.restartBtn.textContent = 'CORRER NOVAMENTE (R)';
+    }
+    if (this.el.switchPilotBtn) {
+      this.el.switchPilotBtn.textContent = 'TROCAR PILOTO / MODO';
+    }
+    this._setText('finalTime', this._formatRaceTime(winner.totalRaceTime || 0));
+    this._setText('finalScore', String(winner.score || 0).padStart(6, '0'));
+    this._renderStandings(standings || p1.finalStandings || p2.finalStandings);
   }
 
   setCharacter(character) {
@@ -452,6 +513,8 @@ export class HudController {
     }
     if (this.el.lowFuelTag) this.el.lowFuelTag.hidden = true;
     if (this.el.fuelAlert) this.el.fuelAlert.hidden = true;
+    if (this.el.timeOver) this.el.timeOver.hidden = true;
+    delete this._cache.endStateKey;
     if (this.el.fuelPop) this.el.fuelPop.classList.remove('is-visible');
     if (this.el.nitroRow) this.el.nitroRow.classList.remove('is-active', 'is-locked', 'is-recharged');
     if (this.el.portraitPanel) this.el.portraitPanel.classList.remove('is-nitro-glow');

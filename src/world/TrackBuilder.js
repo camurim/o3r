@@ -217,6 +217,8 @@ export class TrackBuilder {
     trackOrId = DEFAULT_TRACK_ID,
     {
       playerCharacterId = DEFAULT_CHARACTER_ID,
+      playerCharacterIds = null,
+      playerCount = 1,
       fixedRoster = null,
       aiDifficulty = null,
       qualifyMaxPosition = 3,
@@ -266,13 +268,21 @@ export class TrackBuilder {
     });
 
     // Popula placas, vegetação, obstáculos, galões de combustível e carros rivais
+    // Em 1P: 9 rivais IA (10 carros no total). Em 2P: 8 rivais IA + P1 e P2 (10 carros no total).
+    const humanIds =
+      Array.isArray(playerCharacterIds) && playerCharacterIds.length > 0
+        ? playerCharacterIds.slice(0, Math.max(1, playerCount))
+        : [playerCharacterId];
+    const aiGridSlots = Math.max(1, 10 - humanIds.length);
+
     this._populateScenery(checkpoints);
     const pickups = this._populateFuelPickups();
     const { cars, racers } = this._populateRivals(
       trackConfig.rivalCount || 28,
-      playerCharacterId,
+      humanIds,
       fixedRoster,
       aiDifficulty,
+      aiGridSlots,
     );
     const laps = trackConfig.laps || 2;
 
@@ -380,12 +390,21 @@ export class TrackBuilder {
     }
   }
 
-  _populateRivals(count, playerCharacterId = DEFAULT_CHARACTER_ID, fixedRoster = null, aiDifficulty = null) {
+  _populateRivals(
+    count,
+    playerCharacterIds = [DEFAULT_CHARACTER_ID],
+    fixedRoster = null,
+    aiDifficulty = null,
+    maxAiGridCount = 9,
+  ) {
     const cars = [];
     const racers = [];
     const total = this.segments.length;
     const { RIVALS } = SPRITE_GROUPS;
     const startIdx = Math.floor(PLAYER_Z / this.segmentLength) % total;
+    const excludedIds = new Set(
+      Array.isArray(playerCharacterIds) ? playerCharacterIds : [playerCharacterIds],
+    );
 
     const PLACEHOLDER_RIVAL_NAMES = [
       'CEO DO CAFÉ',
@@ -399,14 +418,14 @@ export class TrackBuilder {
       'ESTAGIÁRIO FLASH',
     ];
 
-    const gridCount = Math.min(9, count);
+    const gridCount = Math.min(maxAiGridCount, count);
     let gridRoster = [];
 
     if (Array.isArray(fixedRoster) && fixedRoster.length > 0) {
       gridRoster = fixedRoster.slice(0, gridCount);
     } else {
-      // Personagens selecionáveis (exceto o escolhido pelo jogador) têm prioridade no grid de 10
-      const characterRivals = getAvailableCharacters().filter((c) => c.id !== playerCharacterId);
+      // Personagens selecionáveis NÃO escolhidos por P1 nem P2 têm prioridade no grid de 10
+      const characterRivals = getAvailableCharacters().filter((c) => !excludedIds.has(c.id));
 
       for (let i = 0; i < Math.min(gridCount, characterRivals.length); i++) {
         const char = characterRivals[i];

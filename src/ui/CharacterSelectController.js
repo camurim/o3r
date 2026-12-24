@@ -29,6 +29,9 @@ export class CharacterSelectController {
     this.roadmapSection = document.getElementById('select-championship-roadmap');
     this.roadmapSteps = document.getElementById('roadmap-steps');
     this.modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+    this.playerCountButtons = Array.from(document.querySelectorAll('.player-count-btn'));
+    this.modeSelectorEl = document.querySelector('.mode-selector');
+    this.selectHintEl = document.getElementById('select-hint');
     this.startBtn = document.getElementById('select-start-btn');
     this.editorBtn = document.getElementById('select-editor-btn');
 
@@ -39,8 +42,14 @@ export class CharacterSelectController {
     this.onOpenEditor = onOpenEditor;
 
     this.availableCharacters = getAvailableCharacters();
+    this.playerCount = 1;
     this.selectedMode = GAME_MODES.SINGLE_RACE;
     this.selectedId = DEFAULT_CHARACTER_ID;
+    const secondDefault =
+      this.availableCharacters.find((c) => c.id !== DEFAULT_CHARACTER_ID)?.id || DEFAULT_CHARACTER_ID;
+    this.selectedIds = [DEFAULT_CHARACTER_ID, secondDefault];
+    this.readyStates = [false, false];
+    this._activeMouseSlot = 0;
     this.selectedTrackId = DEFAULT_TRACK_ID;
     this.isOpen = true;
     this._cards = new Map();
@@ -51,6 +60,7 @@ export class CharacterSelectController {
     this._buildTrackSelector();
     this._buildChampionshipRoadmap();
     this._bindModeButtons();
+    this._bindPlayerCountButtons();
     this._syncModeUI();
 
     if (this.startBtn) {
@@ -128,24 +138,97 @@ export class CharacterSelectController {
     window.removeEventListener('keydown', this._onKeyDown);
   }
 
+  /**
+   * Navegação da tela de seleção via Gamepad (1P ou 2P).
+   */
+  handleGamepadInput(pad0, pad1) {
+    if (!this.isOpen) return;
+
+    if (this.playerCount === 2) {
+      if (pad0?.navLeft) this._moveSelection(-1, 0);
+      if (pad0?.navRight) this._moveSelection(1, 0);
+      if (pad0?.navConfirm) this._togglePlayerReady(0);
+      if (pad0?.navUp) this._moveTrackSelection(-1);
+      if (pad0?.navDown) this._moveTrackSelection(1);
+
+      if (pad1?.navLeft) this._moveSelection(-1, 1);
+      if (pad1?.navRight) this._moveSelection(1, 1);
+      if (pad1?.navConfirm) this._togglePlayerReady(1);
+      return;
+    }
+
+    if (pad0?.navLeft) this._moveSelection(-1, 0);
+    if (pad0?.navRight) this._moveSelection(1, 0);
+    if (this.selectedMode === GAME_MODES.SINGLE_RACE) {
+      if (pad0?.navUp) this._moveTrackSelection(-1);
+      if (pad0?.navDown) this._moveTrackSelection(1);
+    }
+    if (pad0?.navConfirm) this.confirm();
+  }
+
   show(
     initialCharacterId = this.selectedId,
     initialTrackId = this.selectedTrackId,
     initialMode = this.selectedMode,
+    initialPlayerCount = this.playerCount,
+    initialSelectedIds = this.selectedIds,
   ) {
     this.isOpen = true;
+    this.readyStates = [false, false];
+    this._activeMouseSlot = 0;
     this.refreshTracks();
-    if (initialMode) {
+    if (Array.isArray(initialSelectedIds) && initialSelectedIds.length >= 2) {
+      this.selectedIds = [initialSelectedIds[0], initialSelectedIds[1]];
+    }
+    this.setPlayerCount(initialPlayerCount || 1, { silent: true });
+    if (initialMode && this.playerCount === 1) {
       this.setMode(initialMode, { silent: true });
     }
     if (initialCharacterId) {
-      this.setSelected(initialCharacterId, { silent: true });
+      this.setSelected(initialCharacterId, { silent: true, playerIndex: 0 });
     }
     if (initialTrackId) {
       this.setSelectedTrack(initialTrackId, { silent: true });
     }
     if (this.overlay) this.overlay.hidden = false;
     if (this.cabinetFrame) this.cabinetFrame.classList.add('is-select-screen');
+  }
+
+  setPlayerCount(count, { silent = false } = {}) {
+    const next = count === 2 ? 2 : 1;
+    this.playerCount = next;
+    this.readyStates = [false, false];
+    this._activeMouseSlot = 0;
+
+    if (next === 2) {
+      this.selectedMode = GAME_MODES.SINGLE_RACE;
+    }
+
+    for (const btn of this.playerCountButtons) {
+      const selected = Number(btn.dataset.players) === next;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-checked', String(selected));
+    }
+
+    if (this.overlay) {
+      this.overlay.classList.toggle('is-2p-mode', next === 2);
+    }
+
+    this._syncModeUI();
+    this._syncCardBadges();
+
+    if (!silent && this.onModeChange) {
+      this.onModeChange(this.selectedMode, this.playerCount);
+    }
+  }
+
+  _bindPlayerCountButtons() {
+    for (const btn of this.playerCountButtons) {
+      btn.addEventListener('click', () => {
+        this.setPlayerCount(Number(btn.dataset.players));
+        btn.blur();
+      });
+    }
   }
 
   setMode(mode, { silent = false } = {}) {
@@ -168,7 +251,12 @@ export class CharacterSelectController {
   }
 
   _syncModeUI() {
-    const isChamp = this.selectedMode === GAME_MODES.CHAMPIONSHIP;
+    const is2P = this.playerCount === 2;
+    const isChamp = !is2P && this.selectedMode === GAME_MODES.CHAMPIONSHIP;
+
+    if (this.modeSelectorEl) {
+      this.modeSelectorEl.hidden = is2P;
+    }
     for (const btn of this.modeButtons) {
       const selected = btn.dataset.mode === this.selectedMode;
       btn.classList.toggle('is-selected', selected);
@@ -177,7 +265,16 @@ export class CharacterSelectController {
     if (this.trackSection) this.trackSection.hidden = isChamp;
     if (this.roadmapSection) this.roadmapSection.hidden = !isChamp;
     if (this.startBtn) {
-      this.startBtn.textContent = isChamp ? 'INICIAR CAMPEONATO' : 'INICIAR CORRIDA';
+      this.startBtn.textContent = is2P
+        ? 'INICIAR DUELO 2P'
+        : isChamp
+          ? 'INICIAR CAMPEONATO'
+          : 'INICIAR CORRIDA';
+    }
+    if (this.selectHintEl) {
+      this.selectHintEl.innerHTML = is2P
+        ? '<span class="hint-p1">P1:</span> <kbd>A</kbd><kbd>D</kbd> escolhe · <kbd>W</kbd>/<kbd>Q</kbd> pronto <span class="select-hint-sep">•</span> <span class="hint-p2">P2:</span> <kbd>←</kbd><kbd>→</kbd> escolhe · <kbd>↑</kbd>/<kbd>ENTER</kbd> pronto <span class="select-hint-sep">•</span> <kbd>ESPAÇO</kbd> iniciar'
+        : '<kbd>←</kbd><kbd>→</kbd> piloto <span class="select-hint-sep">•</span> <kbd>↑</kbd><kbd>↓</kbd> pista <span class="select-hint-sep">•</span> <kbd>ENTER</kbd> ou <kbd>ESPAÇO</kbd> correr';
     }
   }
 
@@ -222,31 +319,58 @@ export class CharacterSelectController {
     if (this.cabinetFrame) this.cabinetFrame.classList.remove('is-select-screen');
   }
 
-  setSelected(characterId, { silent = false, scroll = true } = {}) {
+  setSelected(characterId, { silent = false, scroll = true, playerIndex = 0 } = {}) {
     const selectedIdx = this.availableCharacters.findIndex((c) => c.id === characterId);
     if (selectedIdx < 0) return;
 
-    const changed = this.selectedId !== characterId;
-    this.selectedId = characterId;
-
-    let selectedCard = null;
-    for (const [id, entry] of this._cards.entries()) {
-      const isSelected = id === this.selectedId;
-      entry.card.classList.toggle('is-selected', isSelected);
-      entry.card.setAttribute('aria-selected', String(isSelected));
-      if (isSelected) selectedCard = entry.card;
+    const changed = this.selectedIds[playerIndex] !== characterId;
+    this.selectedIds[playerIndex] = characterId;
+    if (playerIndex === 0) {
+      this.selectedId = characterId;
     }
 
+    this._syncCardBadges();
+
+    const selectedEntry = this._cards.get(characterId);
     if (this.pilotCounter) {
-      this.pilotCounter.textContent = `${selectedIdx + 1} / ${this.availableCharacters.length}`;
+      this.pilotCounter.textContent =
+        this.playerCount === 2
+          ? `P1 & P2 (${this.availableCharacters.length} PILOTOS)`
+          : `${selectedIdx + 1} / ${this.availableCharacters.length}`;
     }
 
-    if (scroll && selectedCard) {
-      selectedCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    if (scroll && selectedEntry?.card) {
+      selectedEntry.card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
 
     if (changed && !silent && this.onSelectChange) {
-      this.onSelectChange(this.selectedId);
+      this.onSelectChange(characterId, playerIndex);
+    }
+  }
+
+  _syncCardBadges() {
+    const is2P = this.playerCount === 2;
+    const p1Id = this.selectedIds[0];
+    const p2Id = this.selectedIds[1];
+
+    for (const [id, entry] of this._cards.entries()) {
+      const isP1 = id === p1Id;
+      const isP2 = is2P && id === p2Id;
+      entry.card.classList.toggle('is-selected', !is2P && isP1);
+      entry.card.classList.toggle('is-p1-selected', is2P && isP1);
+      entry.card.classList.toggle('is-p2-selected', is2P && isP2);
+      entry.card.setAttribute('aria-selected', String(isP1 || isP2));
+
+      if (entry.p1Tag) {
+        entry.p1Tag.hidden = !(is2P && isP1);
+        entry.p1Tag.textContent = this.readyStates[0] ? 'P1 ✓' : 'P1';
+        entry.p1Tag.classList.toggle('is-ready', this.readyStates[0]);
+      }
+      if (entry.p2Tag) {
+        entry.p2Tag.hidden = !(is2P && isP2);
+        entry.p2Tag.textContent = this.readyStates[1] ? 'P2 ✓' : 'P2';
+        entry.p2Tag.classList.toggle('is-ready', this.readyStates[1]);
+      }
     }
   }
 
@@ -302,15 +426,31 @@ export class CharacterSelectController {
   confirm() {
     if (!this.isOpen) return;
     if (this.onConfirm) {
-      this.onConfirm(this.selectedId, this.selectedTrackId, this.selectedMode);
+      this.onConfirm(
+        this.selectedIds[0],
+        this.selectedTrackId,
+        this.selectedMode,
+        this.playerCount,
+        [...this.selectedIds],
+      );
     }
   }
 
-  _moveSelection(delta) {
+  _moveSelection(delta, playerIndex = 0) {
     if (this.availableCharacters.length < 2) return;
-    const idx = this.availableCharacters.findIndex((c) => c.id === this.selectedId);
+    const currentId = this.selectedIds[playerIndex] || this.selectedId;
+    const idx = this.availableCharacters.findIndex((c) => c.id === currentId);
     const nextIdx = (idx + delta + this.availableCharacters.length) % this.availableCharacters.length;
-    this.setSelected(this.availableCharacters[nextIdx].id);
+    this.readyStates[playerIndex] = false;
+    this.setSelected(this.availableCharacters[nextIdx].id, { playerIndex });
+  }
+
+  _togglePlayerReady(playerIndex) {
+    this.readyStates[playerIndex] = !this.readyStates[playerIndex];
+    this._syncCardBadges();
+    if (this.readyStates[0] && this.readyStates[1]) {
+      this.confirm();
+    }
   }
 
   _moveTrackSelection(delta) {
@@ -324,12 +464,44 @@ export class CharacterSelectController {
   _onKeyDown(event) {
     if (!this.isOpen) return;
 
+    if (this.playerCount === 2) {
+      // P1: A/D navega, W ou Q confirma/alterna pronto
+      if (event.code === 'KeyA') {
+        event.preventDefault();
+        this._moveSelection(-1, 0);
+      } else if (event.code === 'KeyD') {
+        event.preventDefault();
+        this._moveSelection(1, 0);
+      } else if (event.code === 'KeyW' || event.code === 'KeyQ') {
+        event.preventDefault();
+        this._togglePlayerReady(0);
+      }
+      // P2: Setas Esquerda/Direita navega, Seta Cima ou Enter confirma/alterna pronto
+      else if (event.code === 'ArrowLeft') {
+        event.preventDefault();
+        this._moveSelection(-1, 1);
+      } else if (event.code === 'ArrowRight') {
+        event.preventDefault();
+        this._moveSelection(1, 1);
+      } else if (event.code === 'ArrowUp' || event.code === 'Enter') {
+        event.preventDefault();
+        this._togglePlayerReady(1);
+      } else if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+        event.preventDefault();
+        this._moveTrackSelection(1);
+      } else if (event.code === 'Space') {
+        event.preventDefault();
+        this.confirm();
+      }
+      return;
+    }
+
     if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
       event.preventDefault();
-      this._moveSelection(-1);
+      this._moveSelection(-1, 0);
     } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
       event.preventDefault();
-      this._moveSelection(1);
+      this._moveSelection(1, 0);
     } else if (event.code === 'ArrowUp' || event.code === 'KeyW') {
       event.preventDefault();
       if (this.selectedMode === GAME_MODES.SINGLE_RACE) {
@@ -430,6 +602,18 @@ export class CharacterSelectController {
       badge.textContent = char.available ? 'SELECIONADO' : 'EM BREVE';
       card.appendChild(badge);
 
+      const p1Tag = document.createElement('span');
+      p1Tag.className = 'char-player-tag char-player-tag--p1';
+      p1Tag.textContent = 'P1';
+      p1Tag.hidden = true;
+      card.appendChild(p1Tag);
+
+      const p2Tag = document.createElement('span');
+      p2Tag.className = 'char-player-tag char-player-tag--p2';
+      p2Tag.textContent = 'P2';
+      p2Tag.hidden = true;
+      card.appendChild(p2Tag);
+
       let faceCanvas = null;
       let carCanvas = null;
 
@@ -458,10 +642,15 @@ export class CharacterSelectController {
         card.appendChild(visuals);
 
         card.addEventListener('click', () => {
-          if (this.selectedId === char.id) {
+          if (this.playerCount === 2) {
+            const slot = this._activeMouseSlot;
+            this.readyStates[slot] = true;
+            this.setSelected(char.id, { playerIndex: slot });
+            this._activeMouseSlot = slot === 0 ? 1 : 0;
+          } else if (this.selectedId === char.id) {
             this.confirm();
           } else {
-            this.setSelected(char.id);
+            this.setSelected(char.id, { playerIndex: 0 });
           }
         });
       } else {
@@ -486,7 +675,7 @@ export class CharacterSelectController {
       }
 
       this.grid.appendChild(card);
-      this._cards.set(char.id, { card, faceCanvas, carCanvas });
+      this._cards.set(char.id, { card, faceCanvas, carCanvas, p1Tag, p2Tag });
     }
 
     const activeIdx = Math.max(

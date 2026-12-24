@@ -4,13 +4,20 @@ import {
   getCharacterById,
 } from './config/characters.js';
 import { GAME_CONFIG, IS_DEBUG_BUILD } from './config/constants.js';
+import {
+  getGridSlotForPlayer,
+  MULTIPLAYER_ENABLED,
+  SPLIT_SCREEN_ORIENTATION,
+} from './config/multiplayer.js';
 import { PLAYER_REACTION_ID, REACTION_ANIMATIONS } from './config/reactions.js';
 import { ALL_TRACK_SPRITES, FACE_STATES } from './config/sprites.js';
 import { DEFAULT_TRACK_ID } from './config/tracks.js';
 import { AssetLoader } from './engine/AssetLoader.js';
 import { GameLoop } from './engine/GameLoop.js';
+import { GamepadManager } from './engine/GamepadManager.js';
 import { InputManager } from './engine/InputManager.js';
 import { SoundManager } from './engine/SoundManager.js';
+import { renderSplitScreen } from './engine/splitScreenRenderer.js';
 import { TrackStorage } from './engine/TrackStorage.js';
 import { ParallaxBackground } from './render/ParallaxBackground.js';
 import { ReactionManager } from './render/reactionManager.js';
@@ -23,7 +30,7 @@ import {
   ChampionshipManager,
   GAME_MODES,
 } from './world/ChampionshipManager.js';
-import { Player } from './world/Player.js';
+import { createPlayerState, updatePlayer } from './world/Player.js';
 import { TrackBuilder } from './world/TrackBuilder.js';
 import { TrafficManager } from './world/TrafficManager.js';
 
@@ -33,14 +40,19 @@ const championship = new ChampionshipManager();
 const gameState = {
   screen: 'SELECT',
   gameMode: GAME_MODES.SINGLE_RACE,
+  playerCount: 1, // 1 = Solo | 2 = 2 Jogadores Locais (Split-Screen)
+  splitScreenOrientation: SPLIT_SCREEN_ORIENTATION,
+  multiplayerEnabled: MULTIPLAYER_ENABLED,
   isPaused: false,
   selectedCharacterId: DEFAULT_CHARACTER_ID,
+  selectedCharacterIds: [DEFAULT_CHARACTER_ID, 'mumu_roncador'],
   selectedTrackId: DEFAULT_TRACK_ID,
   editorTestTrack: null,
   championshipState: championship.state,
 };
 
 const COUNTDOWN_GO_FADE_SECONDS = 0.85;
+const MULTIPLAYER_FINISH_GRACE_SECONDS = 10.0;
 
 // Atalhos temporários de debug (teclas 1 a 6) para testar todas as expressões da HUD
 const FACE_DEBUG_SLOTS = Object.freeze([
@@ -93,7 +105,25 @@ async function bootstrap() {
     syncFullscreenButton();
   }
 
-  const input = new InputManager();
+  const gamepadStatusEl = document.getElementById('gamepad-status');
+  const gamepads = new GamepadManager({
+    onStatusChange: (count) => {
+      if (!gamepadStatusEl) return;
+      if (count <= 0) {
+        gamepadStatusEl.hidden = true;
+        gamepadStatusEl.textContent = '';
+      } else if (count === 1) {
+        gamepadStatusEl.hidden = false;
+        gamepadStatusEl.textContent = '🎮 P1';
+      } else {
+        gamepadStatusEl.hidden = false;
+        gamepadStatusEl.textContent = '🎮 P1+P2';
+      }
+    },
+  });
+  gamepads.attach();
+
+  const input = new InputManager(gameState.playerCount, gamepads);
   const sound = new SoundManager();
   const trackBuilder = new TrackBuilder();
   const initialTrackConfig = TrackStorage.getById(gameState.selectedTrackId);
@@ -101,9 +131,23 @@ async function bootstrap() {
     playerCharacterId: gameState.selectedCharacterId,
   });
   const traffic = new TrafficManager();
+
+  // Array modular de jogadores: [p1] em 1P ou [p1, p2] em 2P
+  function buildPlayersArray(targetTrack = track) {
+    const count = gameState.multiplayerEnabled ? gameState.playerCount : 1;
+    input.setPlayerCount(count);
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const charId = gameState.selectedCharacterIds[i] || gameState.selectedCharacterId;
+      const slot = getGridSlotForPlayer(i, count);
+      list.push(createPlayerState(i, charId, slot.startZ, slot.startX, targetTrack));
+    }
+    return list;
+  }
+
+  let players = buildPlayersArray(track);
+  const getPrimaryPlayer = () => players[0];
   const initialCharacter = getCharacterById(gameState.selectedCharacterId);
-  const player = new Player(initialCharacter);
-  player.reset(track);
   const background = new ParallaxBackground(canvas.width, canvas.height, track.palette);
   const renderer = new RoadRenderer(canvas.width, canvas.height);
   const reactions = new ReactionManager();
@@ -149,6 +193,7 @@ async function bootstrap() {
     elapsed: 0,
     lastStep: null,
     goFadeTimer: 0,
+    mpFinishTimer: null, // Contagem regressiva de 10s em 2P após o 1º jogador cruzar a linha
   };
 
   /**
@@ -162,31 +207,44 @@ async function bootstrap() {
     });
     background.setPalette(track.palette);
     hud.setTrack(track);
-    player.reset(track);
+    players = buildPlayersArray(track);
     renderer.resetEffects();
     reactions.clearAll();
     hud.resetTelemetry();
   }
 
   /**
-   * Atualiza globalmente o personagem ativo: carro na pista, retrato na HUD,
-   * frases de provocação e subtítulo do veículo.
+   * Atualiza globalmente o personagem ativo do jogador informado (padrão P1 = índice 0):
+   * carro na pista, retrato na HUD, frases de provocação e subtítulo do veículo.
    */
-  async function selectCharacter(characterId, { showSelectExpression = true } = {}) {
+  async function selectCharacter(
+    characterId,
+    { showSelectExpression = true, playerIndex = 0 } = {},
+  ) {
     const character = getCharacterById(characterId);
-    gameState.selectedCharacterId = character.id;
+    gameState.selectedCharacterIds[playerIndex] = character.id;
+    if (playerIndex === 0) {
+      gameState.selectedCharacterId = character.id;
+    }
 
-    player.setCharacter(character);
-    hud.setCharacter(character);
+    const targetPlayer = players[playerIndex];
+    if (targetPlayer) {
+      targetPlayer.setCharacter(character);
+    }
+    if (playerIndex === 0) {
+      hud.setCharacter(character);
+    }
 
     const { vehicle, face } = await assets.loadCharacterAssets(character);
     // Garante consistência caso outro personagem tenha sido selecionado durante o load
-    if (gameState.selectedCharacterId !== character.id) return;
+    if (gameState.selectedCharacterIds[playerIndex] !== character.id) return;
 
-    vehicleBundle = vehicle;
-    hud.setFaceBundle(face);
-    if (showSelectExpression && gameState.screen === 'RACING') {
-      hud.setFaceState(FACE_STATES.SELECT, 1400, { force: true });
+    if (playerIndex === 0) {
+      vehicleBundle = vehicle;
+      hud.setFaceBundle(face);
+      if (showSelectExpression && gameState.screen === 'RACING') {
+        hud.setFaceState(FACE_STATES.SELECT, 1400, { force: true });
+      }
     }
   }
 
@@ -224,6 +282,8 @@ async function bootstrap() {
 
     track = trackBuilder.buildTrack(trackConfig, {
       playerCharacterId: gameState.selectedCharacterId,
+      playerCharacterIds: gameState.selectedCharacterIds,
+      playerCount: gameState.playerCount,
       fixedRoster: isChamp ? championship.state.roster : null,
       aiDifficulty: isChamp ? championship.getCurrentDifficulty() : null,
       qualifyMaxPosition: isChamp ? CHAMPIONSHIP_QUALIFY_MAX_POS : 3,
@@ -236,7 +296,7 @@ async function bootstrap() {
         : null,
     );
     hud.setTrack(track);
-    player.reset(track);
+    players = buildPlayersArray(track);
     renderer.resetEffects();
     reactions.clearAll();
     hud.resetPortrait();
@@ -250,6 +310,7 @@ async function bootstrap() {
     countdown.elapsed = 0;
     countdown.lastStep = '3';
     countdown.goFadeTimer = 0;
+    countdown.mpFinishTimer = null;
     gameState.screen = 'COUNTDOWN';
     hud.setCountdown('3');
     sound.playCountdownBeep(false);
@@ -272,13 +333,32 @@ async function bootstrap() {
     characterId,
     trackId = gameState.selectedTrackId,
     mode = gameState.gameMode,
+    playerCount = gameState.playerCount,
+    selectedIds = gameState.selectedCharacterIds,
   ) {
     gameState.editorTestTrack = null;
-    gameState.gameMode = mode === GAME_MODES.CHAMPIONSHIP ? GAME_MODES.CHAMPIONSHIP : GAME_MODES.SINGLE_RACE;
+    gameState.playerCount = playerCount === 2 ? 2 : 1;
+    gameState.gameMode =
+      gameState.playerCount === 2
+        ? GAME_MODES.SINGLE_RACE
+        : mode === GAME_MODES.CHAMPIONSHIP
+          ? GAME_MODES.CHAMPIONSHIP
+          : GAME_MODES.SINGLE_RACE;
     hud.setEditorTestMode(false);
+    hud.setSplitScreenMode(gameState.playerCount === 2);
 
-    const activeChar = getCharacterById(characterId);
-    await selectCharacter(activeChar.id, { showSelectExpression: false });
+    const p1Id = Array.isArray(selectedIds) && selectedIds[0] ? selectedIds[0] : characterId;
+    const p2Id =
+      Array.isArray(selectedIds) && selectedIds[1]
+        ? selectedIds[1]
+        : gameState.selectedCharacterIds[1] || 'mumu_roncador';
+    gameState.selectedCharacterIds = [p1Id, p2Id];
+
+    const activeChar = getCharacterById(p1Id);
+    await selectCharacter(activeChar.id, { showSelectExpression: false, playerIndex: 0 });
+    if (gameState.playerCount === 2) {
+      await selectCharacter(p2Id, { showSelectExpression: false, playerIndex: 1 });
+    }
 
     if (gameState.gameMode === GAME_MODES.CHAMPIONSHIP) {
       gameState.championshipState = championship.init(activeChar);
@@ -334,9 +414,11 @@ async function bootstrap() {
     gameState.championshipState = championship.reset();
     hud.setChampionshipRoundInfo(null);
     hud.setEditorTestMode(false);
+    hud.setSplitScreenMode(false);
     countdown.elapsed = 0;
     countdown.lastStep = null;
     countdown.goFadeTimer = 0;
+    countdown.mpFinishTimer = null;
     hud.hideCountdown();
     trackEditor.hide();
     resetTrackAndPlayer();
@@ -344,6 +426,8 @@ async function bootstrap() {
       gameState.selectedCharacterId,
       gameState.selectedTrackId,
       gameState.gameMode,
+      gameState.playerCount,
+      gameState.selectedCharacterIds,
     );
     sound.playClick();
   }
@@ -374,25 +458,28 @@ async function bootstrap() {
   });
 
   const characterSelect = new CharacterSelectController({
-    onModeChange: (mode) => {
+    onModeChange: (mode, playerCount) => {
       gameState.gameMode = mode;
-      if (mode === GAME_MODES.CHAMPIONSHIP) {
+      if (playerCount) {
+        gameState.playerCount = playerCount;
+      }
+      if (mode === GAME_MODES.CHAMPIONSHIP && gameState.playerCount === 1) {
         selectTrack(championship.state.trackOrder[0]);
       } else {
         selectTrack(gameState.selectedTrackId);
       }
       sound.playClick();
     },
-    onSelectChange: (characterId) => {
-      selectCharacter(characterId, { showSelectExpression: false });
+    onSelectChange: (characterId, playerIndex = 0) => {
+      selectCharacter(characterId, { showSelectExpression: false, playerIndex });
       sound.playClick();
     },
     onTrackChange: (trackId) => {
       selectTrack(trackId);
       sound.playClick();
     },
-    onConfirm: (characterId, trackId, mode) => {
-      startRaceWithCharacter(characterId, trackId, mode);
+    onConfirm: (characterId, trackId, mode, playerCount, selectedIds) => {
+      startRaceWithCharacter(characterId, trackId, mode, playerCount, selectedIds);
     },
     onOpenEditor: () => {
       openTrackEditor();
@@ -429,25 +516,39 @@ async function bootstrap() {
   const loop = new GameLoop({
     step: GAME_CONFIG.STEP,
     update: (dt) => {
-      if (gameState.screen === 'SELECT' || gameState.screen === 'EDITOR') {
-        traffic.update(dt, track, player, { demo: true });
-        player.updateDemo(dt, track);
+      input.pollGamepads();
+      const primaryPlayer = getPrimaryPlayer();
+
+      if (gameState.screen === 'SELECT') {
+        characterSelect.handleGamepadInput(gamepads.getSlot(0), gamepads.getSlot(1));
+        traffic.update(dt, track, primaryPlayer, { demo: true });
+        primaryPlayer.updateDemo(dt, track);
         return;
       }
 
+      if (gameState.screen === 'EDITOR') {
+        traffic.update(dt, track, primaryPlayer, { demo: true });
+        primaryPlayer.updateDemo(dt, track);
+        return;
+      }
+
+      const globalInput = input.globalState;
+      const playerInputs = input.inputs;
+
       if (gameState.screen === 'COUNTDOWN') {
-        const inputState = input.state;
-        if (inputState.pauseTriggered) {
+        if (globalInput.pauseTriggered) {
           togglePause();
           return;
         }
         if (gameState.isPaused) {
-          if (inputState.restartTriggered) restartRace();
+          if (globalInput.restartTriggered) restartRace();
           return;
         }
 
-        traffic.update(dt, track, player, { frozen: true });
-        player.updateCountdown(dt, inputState, sound);
+        traffic.update(dt, track, primaryPlayer, { frozen: true });
+        for (let i = 0; i < players.length; i++) {
+          players[i].updateCountdown(dt, playerInputs[i], i === 0 ? sound : null);
+        }
 
         countdown.elapsed += dt;
         if (countdown.elapsed >= 3.0) {
@@ -455,7 +556,9 @@ async function bootstrap() {
           countdown.goFadeTimer = COUNTDOWN_GO_FADE_SECONDS;
           hud.setCountdown('GO');
           sound.playCountdownBeep(true);
-          player.raceStarted = true;
+          for (let i = 0; i < players.length; i++) {
+            players[i].raceStarted = true;
+          }
           gameState.screen = 'RACING';
         } else if (countdown.elapsed >= 2.0 && countdown.lastStep !== '1') {
           countdown.lastStep = '1';
@@ -470,23 +573,23 @@ async function bootstrap() {
       }
 
       if (gameState.screen === 'FINISHED') {
-        const inputState = input.state;
-        if (inputState.restartTriggered) {
+        if (globalInput.restartTriggered) {
           restartRace();
           return;
         }
-        traffic.update(dt, track, player);
-        player.update(dt, inputState, track, sound);
+        traffic.update(dt, track, primaryPlayer);
+        for (let i = 0; i < players.length; i++) {
+          players[i].update(dt, playerInputs[i], track, i === 0 ? sound : null);
+        }
         return;
       }
 
-      const inputState = input.state;
-      if (inputState.pauseTriggered) {
+      if (globalInput.pauseTriggered) {
         togglePause();
         return;
       }
       if (gameState.isPaused) {
-        if (inputState.restartTriggered) {
+        if (globalInput.restartTriggered) {
           restartRace();
         }
         return;
@@ -500,73 +603,113 @@ async function bootstrap() {
       }
 
       if (IS_DEBUG_BUILD) {
-        if (inputState.nextCharacterTriggered) {
+        if (globalInput.nextCharacterTriggered) {
           cycleCharacter();
         }
-        if (inputState.faceDebugSlot) {
-          const nextFace = FACE_DEBUG_SLOTS[inputState.faceDebugSlot - 1];
+        if (globalInput.faceDebugSlot) {
+          const nextFace = FACE_DEBUG_SLOTS[globalInput.faceDebugSlot - 1];
           if (nextFace) {
             hud.setFaceState(nextFace, 2200, { force: true });
           }
         }
       }
-      if (inputState.restartTriggered) {
+      if (globalInput.restartTriggered) {
         restartRace();
         return;
       }
-      traffic.update(dt, track, player);
-      player.update(dt, inputState, track, sound);
-      const raceEvents = player.consumeEvents();
-      hud.handleRaceEvents(raceEvents);
 
-      // Pontos de extensão para futuras reações visuais flutuantes por evento de corrida
-      for (let i = 0; i < raceEvents.length; i++) {
-        const ev = raceEvents[i];
-        if (ev.type === 'OVERTAKE') {
-          // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'HAPPY');
-        } else if (ev.type === 'OVERTAKEN' || ev.type === 'COLLISION') {
-          // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'ANGRY');
-        } else if (ev.type === 'NITRO_START') {
-          // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'HEART');
+      // Atualiza rivais da IA uma única vez por frame (60 FPS constantes em 1P e 2P)
+      traffic.update(dt, track, players);
+
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        const pInput = playerInputs[i];
+        const otherPlayers = players.length > 1 ? players.filter((_, idx) => idx !== i) : [];
+
+        updatePlayer(p, pInput, dt, track, track.cars || [], otherPlayers, i === 0 ? sound : null);
+
+        const raceEvents = p.consumeEvents();
+        if (i === 0) {
+          hud.handleRaceEvents(raceEvents);
         }
-      }
-      if (inputState.tauntTriggered) {
-        // HOOK: reactions.triggerReaction(PLAYER_REACTION_ID, 'HAPPY');
+
+        const reactionEntityId = i === 0 ? PLAYER_REACTION_ID : p.id;
+
+        // Pontos de extensão para futuras reações visuais flutuantes por evento de corrida
+        for (let e = 0; e < raceEvents.length; e++) {
+          const ev = raceEvents[e];
+          if (ev.type === 'OVERTAKE') {
+            // HOOK: reactions.triggerReaction(reactionEntityId, 'HAPPY');
+          } else if (ev.type === 'OVERTAKEN' || ev.type === 'COLLISION') {
+            // HOOK: reactions.triggerReaction(reactionEntityId, 'ANGRY');
+          } else if (ev.type === 'NITRO_START') {
+            // HOOK: reactions.triggerReaction(reactionEntityId, 'HEART');
+          }
+        }
+        if (pInput.tauntTriggered) {
+          // HOOK: reactions.triggerReaction(reactionEntityId, 'HAPPY');
+        }
+
+        // Gatilho de combustível baixo (<= 25%: 'pulse' amarelo | 0%: 'shake' vermelho intenso)
+        const isFuelCritical = p.raceStarted && !p.isRaceFinished && p.fuel <= 25;
+        reactions.setPersistentReaction(
+          reactionEntityId,
+          'LOW_FUEL',
+          isFuelCritical,
+          p.isOutOfFuel
+            ? {
+                animation: REACTION_ANIMATIONS.SHAKE,
+                color: '#FF4F5E',
+                glowColor: '#D92B3A',
+              }
+            : {
+                animation: REACTION_ANIMATIONS.PULSE,
+                color: '#FFD60A',
+                glowColor: '#FF9E2C',
+              },
+        );
       }
 
-      // Gatilho de combustível baixo (<= 25%: 'pulse' amarelo | 0%: 'shake' vermelho intenso)
-      const isFuelCritical = player.raceStarted && !player.isRaceFinished && player.fuel <= 25;
-      reactions.setPersistentReaction(
-        PLAYER_REACTION_ID,
-        'LOW_FUEL',
-        isFuelCritical,
-        player.isOutOfFuel
-          ? {
-              animation: REACTION_ANIMATIONS.SHAKE,
-              color: '#FF4F5E',
-              glowColor: '#D92B3A',
-            }
-          : {
-              animation: REACTION_ANIMATIONS.PULSE,
-              color: '#FFD60A',
-              glowColor: '#FF9E2C',
-            },
-      );
       reactions.update(dt);
 
-      if (player.isRaceFinished) {
+      // Encerramento em 2P: inicia timer de 10s assim que o 1º jogador cruza a chegada
+      const anyFinished = players.some((p) => p.isRaceFinished);
+      let allFinished = players.every((p) => p.isRaceFinished);
+
+      if (players.length > 1 && anyFinished && !allFinished) {
+        if (countdown.mpFinishTimer === null) {
+          countdown.mpFinishTimer = MULTIPLAYER_FINISH_GRACE_SECONDS;
+        } else {
+          countdown.mpFinishTimer = Math.max(0, countdown.mpFinishTimer - dt);
+          if (countdown.mpFinishTimer <= 0) {
+            for (let i = 0; i < players.length; i++) {
+              if (!players[i].isRaceFinished) {
+                const others = players.filter((_, idx) => idx !== i);
+                players[i].forceFinish(track, others);
+              }
+            }
+            allFinished = true;
+          }
+        }
+      }
+
+      if (allFinished) {
+        countdown.mpFinishTimer = null;
         reactions.clearAll();
         gameState.screen = 'FINISHED';
         hud.hideCountdown();
 
-        if (gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active) {
+        if (players.length >= 2) {
+          const finalStandings = primaryPlayer._buildStandings(track, players.slice(1));
+          hud.applyMultiplayerSummary(players, finalStandings);
+        } else if (gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active) {
           const summary = championship.recordRoundResult(
             track,
-            player.finalStandings,
-            player.racePosition,
-            player.isTimeOver,
+            primaryPlayer.finalStandings,
+            primaryPlayer.racePosition,
+            primaryPlayer.isTimeOver,
           );
-          hud.update(player, 60, track);
+          hud.update(primaryPlayer, 60, track);
           hud.applyChampionshipSummary(summary);
           hud.setFaceState(summary.qualified ? FACE_STATES.WIN : FACE_STATES.LOSE, 0, {
             force: true,
@@ -576,18 +719,30 @@ async function bootstrap() {
     },
     render: (_alpha, fps) => {
       if (gameState.isPaused) return;
-      renderer.render(
-        ctx,
-        track,
-        player,
+      const primaryPlayer = getPrimaryPlayer();
+      const inRaceView = gameState.screen !== 'SELECT' && gameState.screen !== 'EDITOR';
+      const renderPlayers = inRaceView ? players : [primaryPlayer];
+      const showControlsHint =
+        gameState.screen === 'COUNTDOWN' ||
+        (gameState.screen === 'RACING' && primaryPlayer.totalRaceTime < 6.0);
+
+      renderSplitScreen(ctx, canvas, renderPlayers, track, {
+        roadRenderer: renderer,
         background,
         vehicleBundle,
         sceneryBundle,
-        assets.vehicles,
-        reactions,
-      );
-      if (gameState.screen !== 'SELECT' && gameState.screen !== 'EDITOR') {
-        hud.update(player, fps, track);
+        characterVehicles: assets.vehicles,
+        characterFaces: assets.faces,
+        reactionManager: reactions,
+        showSplitHud: inRaceView && renderPlayers.length >= 2,
+        showControlsHint,
+        finishGraceTimer: countdown.mpFinishTimer,
+      });
+
+      if (inRaceView && renderPlayers.length === 1) {
+        hud.update(primaryPlayer, fps, track);
+      } else if (inRaceView && renderPlayers.length >= 2) {
+        hud._setText('fps', `${fps} FPS`);
       }
     },
   });
@@ -601,6 +756,7 @@ async function bootstrap() {
       delete window.testReaction;
       loop.stop();
       input.detach();
+      gamepads.detach();
       characterSelect.detach();
     });
   }

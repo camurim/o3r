@@ -1,29 +1,17 @@
 import { IS_DEBUG_BUILD } from '../config/constants.js';
+import { getControlsForPlayer, MAX_LOCAL_PLAYERS } from '../config/multiplayer.js';
 
 /**
- * Keyboard input manager supporting Arrow keys and WASD.
- * Prevents page scrolling on navigation keys and resets state on window blur.
+ * Keyboard input manager supporting 1P (WASD + Arrows combined) and 2P Local
+ * (independent P1 and P2 mappings via `event.code`, differentiating ShiftLeft vs ShiftRight).
  */
-const BASE_KEY_MAP = {
-  ArrowLeft: 'left',
-  KeyA: 'left',
-  ArrowRight: 'right',
-  KeyD: 'right',
-  ArrowUp: 'accelerate',
-  KeyW: 'accelerate',
-  ArrowDown: 'brake',
-  KeyS: 'brake',
-  Space: 'taunt',
-  KeyQ: 'taunt',
-  ShiftLeft: 'nitro',
-  ShiftRight: 'nitro',
-  KeyN: 'nitro',
+const GLOBAL_BASE_KEYS = Object.freeze({
   KeyR: 'restart',
-  KeyP: 'pause',
   Escape: 'pause',
-};
+  KeyP: 'pause',
+});
 
-const DEBUG_KEY_MAP = {
+const GLOBAL_DEBUG_KEYS = Object.freeze({
   KeyC: 'nextCharacter',
   Digit1: 'face1',
   Numpad1: 'face1',
@@ -37,11 +25,7 @@ const DEBUG_KEY_MAP = {
   Numpad5: 'face5',
   Digit6: 'face6',
   Numpad6: 'face6',
-};
-
-const KEY_MAP = Object.freeze(
-  IS_DEBUG_BUILD ? { ...BASE_KEY_MAP, ...DEBUG_KEY_MAP } : BASE_KEY_MAP,
-);
+});
 
 const PREVENT_DEFAULT_CODES = new Set([
   'ArrowUp',
@@ -52,12 +36,34 @@ const PREVENT_DEFAULT_CODES = new Set([
 ]);
 
 export class InputManager {
-  constructor() {
+  constructor(playerCount = 1, gamepadManager = null) {
+    this.playerCount = Math.max(1, Math.min(MAX_LOCAL_PLAYERS, playerCount));
+    this.gamepadManager = gamepadManager;
     this.pressed = new Set();
-    this.justPressed = new Set();
+    this.justPressedGlobal = new Set();
+    this.justPressedByPlayer = Array.from({ length: MAX_LOCAL_PLAYERS }, () => new Set());
+    this._playerKeyLookup = [];
+    this._globalKeyLookup = {};
+
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onKeyUp = this._onKeyUp.bind(this);
     this._onBlur = this._onBlur.bind(this);
+
+    this._rebuildKeymaps();
+  }
+
+  /**
+   * Alterna entre modo 1 Jogador (WASD + Setas para P1) e 2 Jogadores Locais
+   * (P1 = WASD + ShiftLeft + Q | P2 = Setas + ShiftRight/Enter/M + L/P).
+   *
+   * @param {number} count - 1 ou 2
+   */
+  setPlayerCount(count) {
+    const next = Math.max(1, Math.min(MAX_LOCAL_PLAYERS, count));
+    if (this.playerCount === next) return;
+    this.playerCount = next;
+    this.clearJustPressed();
+    this._rebuildKeymaps();
   }
 
   attach() {
@@ -71,25 +77,82 @@ export class InputManager {
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
     this.pressed.clear();
-    this.justPressed.clear();
+    this.clearJustPressed();
   }
 
   clearJustPressed() {
-    this.justPressed.clear();
+    this.justPressedGlobal.clear();
+    for (let i = 0; i < this.justPressedByPlayer.length; i++) {
+      this.justPressedByPlayer[i].clear();
+    }
   }
 
   /**
-   * Consome ações disparadas uma única vez (edge-trigger), como a provocação (olhar para trás).
+   * Consome ações globais (pause, restart, debug).
    */
   consumeJustPressed(action) {
-    if (this.justPressed.has(action)) {
-      this.justPressed.delete(action);
+    if (this.justPressedGlobal.has(action)) {
+      this.justPressedGlobal.delete(action);
       return true;
     }
     return false;
   }
 
-  get state() {
+  /**
+   * Consome ação disparada uma única vez para um jogador específico (ex: taunt).
+   */
+  consumePlayerJustPressed(playerIndex, action) {
+    const set = this.justPressedByPlayer[playerIndex];
+    if (set && set.has(action)) {
+      set.delete(action);
+      return true;
+    }
+    return false;
+  }
+
+  pollGamepads() {
+    if (this.gamepadManager) {
+      this.gamepadManager.poll();
+    }
+  }
+
+  /**
+   * Retorna o estado de input independente para o jogador `playerIndex` (0 = P1, 1 = P2),
+   * combinando teclado e gamepad correspondente de forma transparente.
+   *
+   * @param {number} [playerIndex=0]
+   */
+  getPlayerInput(playerIndex = 0) {
+    const controls = getControlsForPlayer(playerIndex, this.playerCount);
+    const isPressed = (codes) => codes.some((code) => this.pressed.has(code));
+    const pad = this.gamepadManager ? this.gamepadManager.getSlot(playerIndex) : null;
+
+    return {
+      left: isPressed(controls.left) || Boolean(pad?.left),
+      right: isPressed(controls.right) || Boolean(pad?.right),
+      accelerate: isPressed(controls.accelerate) || Boolean(pad?.accelerate),
+      brake: isPressed(controls.brake) || Boolean(pad?.brake),
+      nitro: isPressed(controls.nitro) || Boolean(pad?.nitro),
+      tauntTriggered:
+        this.consumePlayerJustPressed(playerIndex, 'taunt') || Boolean(pad?.tauntTriggered),
+    };
+  }
+
+  /**
+   * Array de inputs independentes por jogador: [inputs[0]] em 1P ou [inputs[0], inputs[1]] em 2P.
+   */
+  get inputs() {
+    const list = [];
+    for (let i = 0; i < this.playerCount; i++) {
+      list.push(this.getPlayerInput(i));
+    }
+    return list;
+  }
+
+  /**
+   * Ações globais da partida (pausa, reinício e atalhos de debug).
+   */
+  get globalState() {
     let faceDebugSlot = null;
     if (IS_DEBUG_BUILD) {
       for (let i = 1; i <= 6; i++) {
@@ -99,25 +162,55 @@ export class InputManager {
       }
     }
 
+    let padPause = false;
+    let padRestart = false;
+    if (this.gamepadManager) {
+      for (let i = 0; i < this.playerCount; i++) {
+        const pad = this.gamepadManager.getSlot(i);
+        if (pad?.pauseTriggered) padPause = true;
+        if (pad?.restartTriggered) padRestart = true;
+      }
+    }
+
     return {
-      left: this._isActionPressed('left'),
-      right: this._isActionPressed('right'),
-      accelerate: this._isActionPressed('accelerate'),
-      brake: this._isActionPressed('brake'),
-      nitro: this._isActionPressed('nitro'),
-      tauntTriggered: this.consumeJustPressed('taunt'),
-      restartTriggered: this.consumeJustPressed('restart'),
-      pauseTriggered: this.consumeJustPressed('pause'),
+      restartTriggered: this.consumeJustPressed('restart') || padRestart,
+      pauseTriggered: this.consumeJustPressed('pause') || padPause,
       nextCharacterTriggered: IS_DEBUG_BUILD ? this.consumeJustPressed('nextCharacter') : false,
       faceDebugSlot,
     };
   }
 
-  _isActionPressed(action) {
-    for (const code of this.pressed) {
-      if (KEY_MAP[code] === action) return true;
+  /**
+   * Compatibilidade direta com o modo 1 Jogador: combina inputs[0] + ações globais.
+   */
+  get state() {
+    return {
+      ...this.getPlayerInput(0),
+      ...this.globalState,
+    };
+  }
+
+  _rebuildKeymaps() {
+    this._playerKeyLookup = [];
+    for (let i = 0; i < this.playerCount; i++) {
+      const controls = getControlsForPlayer(i, this.playerCount);
+      const map = {};
+      for (const [action, codes] of Object.entries(controls)) {
+        for (let c = 0; c < codes.length; c++) {
+          map[codes[c]] = action;
+        }
+      }
+      this._playerKeyLookup.push(map);
     }
-    return false;
+
+    // No modo 2P, KeyP é reservada para a provocação do P2 (ESC permanece como Pausa global)
+    const baseGlobal = { ...GLOBAL_BASE_KEYS };
+    if (this.playerCount > 1) {
+      delete baseGlobal.KeyP;
+    }
+    this._globalKeyLookup = IS_DEBUG_BUILD
+      ? { ...baseGlobal, ...GLOBAL_DEBUG_KEYS }
+      : baseGlobal;
   }
 
   _onKeyDown(event) {
@@ -128,13 +221,22 @@ export class InputManager {
     if (PREVENT_DEFAULT_CODES.has(event.code)) {
       event.preventDefault();
     }
-    const action = KEY_MAP[event.code];
-    if (action) {
-      if (!event.repeat && !this.pressed.has(event.code)) {
-        this.justPressed.add(action);
-      }
-      this.pressed.add(event.code);
+
+    const isFreshPress = !event.repeat && !this.pressed.has(event.code);
+
+    const globalAction = this._globalKeyLookup[event.code];
+    if (globalAction && isFreshPress) {
+      this.justPressedGlobal.add(globalAction);
     }
+
+    for (let i = 0; i < this._playerKeyLookup.length; i++) {
+      const playerAction = this._playerKeyLookup[i][event.code];
+      if (playerAction && isFreshPress) {
+        this.justPressedByPlayer[i].add(playerAction);
+      }
+    }
+
+    this.pressed.add(event.code);
   }
 
   _onKeyUp(event) {
@@ -143,6 +245,6 @@ export class InputManager {
 
   _onBlur() {
     this.pressed.clear();
-    this.justPressed.clear();
+    this.clearJustPressed();
   }
 }

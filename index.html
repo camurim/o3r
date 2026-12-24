@@ -29,6 +29,7 @@
           </div>
         </div>
         <div class="header-meta">
+          <span id="gamepad-status" class="gamepad-chip" hidden></span>
           <span id="hud-status" class="hud-badge">READY</span>
           <span id="hud-fps" class="fps-chip">60 FPS</span>
           <button
@@ -297,6 +298,28 @@
               <div class="select-header">
                 <span class="select-kicker">O3R // SELECT MODE &amp; RACER</span>
                 <h2 class="select-title">ESCOLHA SEU PILOTO</h2>
+                <div class="player-count-selector" role="radiogroup" aria-label="Número de jogadores">
+                  <button
+                    id="players-1p-btn"
+                    class="player-count-btn is-selected"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                    data-players="1"
+                  >
+                    1 JOGADOR
+                  </button>
+                  <button
+                    id="players-2p-btn"
+                    class="player-count-btn"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                    data-players="2"
+                  >
+                    2 JOGADORES (SPLIT-SCREEN)
+                  </button>
+                </div>
               </div>
 
               <!-- Game Mode Selector ('SINGLE_RACE' vs 'CHAMPIONSHIP') -->
@@ -401,7 +424,7 @@
                     EDITOR DE PISTAS
                   </button>
                 </div>
-                <p class="select-hint">
+                <p id="select-hint" class="select-hint">
                   <kbd>←</kbd><kbd>→</kbd> piloto
                   <span class="select-hint-sep">•</span>
                   <kbd>↑</kbd><kbd>↓</kbd> pista

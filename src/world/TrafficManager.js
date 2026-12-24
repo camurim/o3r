@@ -9,7 +9,7 @@ const PLAYER_COLLISION_WIDTH = 80 * SPRITE_BASE_SCALE;
  * inspirado em updateCars/updateCarOffset de road_racing/index.html.
  */
 export class TrafficManager {
-  update(dt, track, player, { frozen = false, demo = false } = {}) {
+  update(dt, track, playersOrPlayer, { frozen = false, demo = false } = {}) {
     const cars = track.cars;
     if (!cars || cars.length === 0) return;
 
@@ -22,7 +22,15 @@ export class TrafficManager {
       return;
     }
 
-    const playerSegment = track.findSegment(player.position + PLAYER_Z);
+    const playerList = Array.isArray(playersOrPlayer)
+      ? playersOrPlayer
+      : playersOrPlayer
+        ? [playersOrPlayer]
+        : [];
+    const playerEntries = playerList.map((p) => ({
+      player: p,
+      segment: track.findSegment(p.position + PLAYER_Z),
+    }));
 
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
@@ -46,7 +54,7 @@ export class TrafficManager {
       const aggression = car.steerAggression ?? 1.0;
 
       car.offset = clamp(
-        car.offset + this._computeSteerOffset(car, oldSegment, playerSegment, player, track) * aggression,
+        car.offset + this._computeSteerOffset(car, oldSegment, playerEntries, track) * aggression,
         -0.82,
         0.82,
       );
@@ -66,29 +74,37 @@ export class TrafficManager {
     }
   }
 
-  _computeSteerOffset(car, carSegment, playerSegment, player, track) {
+  _computeSteerOffset(car, carSegment, playerEntries, track) {
     const segments = track.segments;
     const total = segments.length;
     const lookahead = 18;
     const carW = car.sprite.w * SPRITE_BASE_SCALE;
 
-    // Otimização: só calcula desvio quando relativamente próximo ao jogador
-    const distSegments = (carSegment.index - playerSegment.index + total) % total;
-    if (distSegments > GAME_CONFIG.DRAW_DISTANCE && distSegments < total - 30) {
-      return 0;
+    // Otimização: só calcula desvio se estiver no campo de visão de pelo menos um jogador
+    let nearAnyPlayer = false;
+    for (let p = 0; p < playerEntries.length; p++) {
+      const distSegments = (carSegment.index - playerEntries[p].segment.index + total) % total;
+      if (distSegments <= GAME_CONFIG.DRAW_DISTANCE || distSegments >= total - 30) {
+        nearAnyPlayer = true;
+        break;
+      }
     }
+    if (!nearAnyPlayer) return 0;
 
     for (let i = 1; i < lookahead; i++) {
       const segment = segments[(carSegment.index + i) % total];
 
-      // Desvia do jogador se o rival estiver mais rápido
-      if (
-        segment === playerSegment &&
-        car.speed > player.speed &&
-        overlap(player.x, PLAYER_COLLISION_WIDTH, car.offset, carW, 1.2)
-      ) {
-        const dir = player.x > 0.5 ? -1 : player.x < -0.5 ? 1 : car.offset > player.x ? 1 : -1;
-        return (dir * (1 / i) * (car.speed - player.speed)) / MAX_SPEED;
+      // Desvia de qualquer jogador humano (P1 ou P2) se o rival estiver mais rápido
+      for (let p = 0; p < playerEntries.length; p++) {
+        const { player, segment: playerSegment } = playerEntries[p];
+        if (
+          segment === playerSegment &&
+          car.speed > player.speed &&
+          overlap(player.x, PLAYER_COLLISION_WIDTH, car.offset, carW, 1.2)
+        ) {
+          const dir = player.x > 0.5 ? -1 : player.x < -0.5 ? 1 : car.offset > player.x ? 1 : -1;
+          return (dir * (1 / i) * (car.speed - player.speed)) / MAX_SPEED;
+        }
       }
 
       // Desvia de outros carros rivais mais lentos à frente
