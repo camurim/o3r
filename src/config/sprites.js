@@ -127,6 +127,75 @@ export function getWheelOffsets(characterId, turnState = 'straight') {
 }
 
 /**
+ * Coordenadas relativas (0..1 em porcentagem de destW e destH) das 4 turbinas
+ * para veículos do tipo 'hover' (ex: Papaiver e futuros veículos flutuantes),
+ * agrupadas por characterId e estado de direção ('straight' | 'left' | 'right').
+ *
+ * Cada turbina define:
+ *   x, y: posição central da boca da turbina
+ *   w:    largura relativa do bocal
+ *   h:    comprimento base relativo da chama
+ */
+const DEFAULT_HOVER_TURBINES = Object.freeze({
+  straight: Object.freeze([
+    Object.freeze({ x: 0.19, y: 0.80, w: 0.085, h: 0.16 }), // Turbina externa esquerda
+    Object.freeze({ x: 0.36, y: 0.83, w: 0.075, h: 0.14 }), // Turbina interna esquerda
+    Object.freeze({ x: 0.64, y: 0.83, w: 0.075, h: 0.14 }), // Turbina interna direita
+    Object.freeze({ x: 0.81, y: 0.80, w: 0.085, h: 0.16 }), // Turbina externa direita
+  ]),
+  left: Object.freeze([
+    Object.freeze({ x: 0.24, y: 0.81, w: 0.080, h: 0.16 }),
+    Object.freeze({ x: 0.40, y: 0.83, w: 0.072, h: 0.14 }),
+    Object.freeze({ x: 0.67, y: 0.82, w: 0.072, h: 0.14 }),
+    Object.freeze({ x: 0.83, y: 0.79, w: 0.088, h: 0.17 }),
+  ]),
+  right: Object.freeze([
+    Object.freeze({ x: 0.17, y: 0.79, w: 0.088, h: 0.17 }),
+    Object.freeze({ x: 0.33, y: 0.82, w: 0.072, h: 0.14 }),
+    Object.freeze({ x: 0.60, y: 0.83, w: 0.072, h: 0.14 }),
+    Object.freeze({ x: 0.76, y: 0.81, w: 0.080, h: 0.16 }),
+  ]),
+});
+
+export const TURBINE_OFFSETS = Object.freeze({
+  default: DEFAULT_HOVER_TURBINES,
+  // Calibrado para public/cars/papaiver.png (Renault Duster Voadora, grade 3x2):
+  // Turbinas traseiras têm depth 0.9-1.0 (chamas maiores/mais brilhantes);
+  // turbinas dianteiras têm depth 0.35-0.65 (menores e mais sombreadas por perspectiva).
+  papaiver: Object.freeze({
+    straight: Object.freeze([
+      Object.freeze({ x: 0.225, y: 0.84, w: 0.10, h: 0.17, depth: 1.0 }),  // Traseira esquerda
+      Object.freeze({ x: 0.775, y: 0.84, w: 0.10, h: 0.17, depth: 1.0 }),  // Traseira direita
+      Object.freeze({ x: 0.27, y: 0.80, w: 0.055, h: 0.08, depth: 0.45 }), // Dianteira esquerda (atrás)
+      Object.freeze({ x: 0.73, y: 0.80, w: 0.055, h: 0.08, depth: 0.45 }), // Dianteira direita (atrás)
+    ]),
+    left: Object.freeze([
+      Object.freeze({ x: 0.365, y: 0.845, w: 0.105, h: 0.18, depth: 1.0 }), // Traseira esquerda (primeiro plano)
+      Object.freeze({ x: 0.825, y: 0.785, w: 0.088, h: 0.15, depth: 0.9 }), // Traseira direita
+      Object.freeze({ x: 0.135, y: 0.675, w: 0.075, h: 0.11, depth: 0.65 }), // Dianteira esquerda (visível na curva)
+      Object.freeze({ x: 0.69, y: 0.74, w: 0.045, h: 0.07, depth: 0.35 }),  // Dianteira direita (sombreada)
+    ]),
+    right: Object.freeze([
+      Object.freeze({ x: 0.635, y: 0.845, w: 0.105, h: 0.18, depth: 1.0 }), // Traseira direita (primeiro plano)
+      Object.freeze({ x: 0.175, y: 0.785, w: 0.088, h: 0.15, depth: 0.9 }), // Traseira esquerda
+      Object.freeze({ x: 0.865, y: 0.675, w: 0.075, h: 0.11, depth: 0.65 }), // Dianteira direita (visível na curva)
+      Object.freeze({ x: 0.31, y: 0.74, w: 0.045, h: 0.07, depth: 0.35 }),  // Dianteira esquerda (sombreada)
+    ]),
+  }),
+});
+
+/**
+ * Retorna as 4 posições relativas de turbinas para veículos voadores ('hover').
+ *
+ * @param {string} characterId
+ * @param {'straight' | 'left' | 'right'} turnState
+ */
+export function getTurbineOffsets(characterId, turnState = 'straight') {
+  const byCharacter = TURBINE_OFFSETS[characterId] || TURBINE_OFFSETS.default;
+  return byCharacter[turnState] || byCharacter.straight;
+}
+
+/**
  * Estados de expressão facial do piloto na HUD (estilo Doomguy).
  */
 export const FACE_STATES = Object.freeze({

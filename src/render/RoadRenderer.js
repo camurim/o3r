@@ -1,11 +1,15 @@
-import { CAMERA_DEPTH, GAME_CONFIG, PLAYER_Z } from '../config/constants.js';
-import { getWheelOffsets, SPRITE_BASE_SCALE } from '../config/sprites.js';
+import { getCharacterVisualProfile, VEHICLE_TYPES } from '../config/characters.js';
+import { CAMERA_DEPTH, GAME_CONFIG, MAX_SPEED, PLAYER_Z } from '../config/constants.js';
+import { SPRITE_BASE_SCALE } from '../config/sprites.js';
 import { PALETTE, ROAD_COLORS } from '../config/theme.js';
 import { exponentialFog, lerp, percentRemaining, project } from '../engine/math.js';
 import { SceneryRenderer } from './SceneryRenderer.js';
-
-const TREAD_SCROLL_SPEED = 9.5; // Ciclos de ranhura por segundo em velocidade máxima
-const MAX_TIRE_PARTICLES = 64;
+import {
+  computeVehicleElevation,
+  createVehicleEffectsState,
+  renderVehicleEffects,
+  resetVehicleEffectsState,
+} from './vehicleEffects.js';
 
 /**
  * Pseudo-3D road segment renderer + scenery/rivals painter's pass + player vehicle.
@@ -17,18 +21,16 @@ export class RoadRenderer {
     this.width = width;
     this.height = height;
     this.dustTimer = 0;
-    this.wheelScrollOffset = 0;
-    this.tireParticles = [];
+    this.effectsState = createVehicleEffectsState();
     this.pickupParticles = [];
     this.nitroParticles = [];
     this._lastFuelBurst = 0;
-    this._particleEmitCarry = 0;
     this._lastRenderTime = performance.now();
     this.sceneryRenderer = new SceneryRenderer();
   }
 
   resetEffects() {
-    this.tireParticles.length = 0;
+    resetVehicleEffectsState(this.effectsState);
     this.pickupParticles.length = 0;
     this.nitroParticles.length = 0;
     this._lastFuelBurst = 0;
@@ -155,6 +157,7 @@ export class RoadRenderer {
             width,
             ROAD_WIDTH,
             rivalBundle,
+            car,
             segment.curve,
             spriteScale,
             spriteX,
@@ -241,9 +244,9 @@ export class RoadRenderer {
 
   /**
    * Renderiza um personagem selecionável atuando como rival na pista usando sua
-   * spritesheet 3x2 (acompanhando a curvatura do segmento e o recorte de colinas).
+   * spritesheet 3x2, delegando sombra/turbinas/elevação ao módulo vehicleEffects.
    */
-  _drawCharacterRival(ctx, width, roadWidth, rivalBundle, segmentCurve, scale, destX, destY, clipY) {
+  _drawCharacterRival(ctx, width, roadWidth, rivalBundle, car, segmentCurve, scale, destX, destY, clipY) {
     const turnState = segmentCurve <= -2 ? 'left' : segmentCurve >= 2 ? 'right' : 'straight';
     const frame = rivalBundle.getFrameRect(turnState, false);
     if (!frame || !frame.image) return;
@@ -253,23 +256,51 @@ export class RoadRenderer {
     const destH = destW * (frame.sh / frame.sw);
     if (destW < 3 || destH < 3) return;
 
+    const characterId = car.characterId || rivalBundle.characterId;
+    const { vehicleType, visualConfig } = getCharacterVisualProfile(characterId);
+    const timeSec = performance.now() / 1000;
+    const scaleFactor = destW / Math.max(1, width * 0.27);
+    const elevation = computeVehicleElevation({
+      vehicleType,
+      visualConfig,
+      turnState,
+      tiltAngle: segmentCurve <= -2 ? -0.6 : segmentCurve >= 2 ? 0.6 : 0,
+      timeSec,
+      phaseOffset: (car.id || 1) * 1.37,
+      scaleFactor,
+    });
+
     const bottomTrim = destH * (frame.bottomPadRatio || 0);
-    const x = destX - destW * 0.5;
-    const y = destY - destH + bottomTrim;
+    const drawCenterX = destX + elevation.swayX;
+    const x = drawCenterX - destW * 0.5;
+    const y = destY - elevation.liftY - destH + bottomTrim;
 
     const clipH = clipY ? Math.max(0, y + destH - clipY) : 0;
     if (clipH >= destH) return;
 
     const visibleH = destH - clipH;
     const visibleSrcH = frame.sh * (visibleH / destH);
+    const rivalSpeedPct = Math.max(0, Math.min(1, (car.speed || 0) / MAX_SPEED));
 
-    // Sombra de contato discreta sob o rival
-    if (clipH < bottomTrim + 6 && destW > 18) {
-      ctx.fillStyle = 'rgba(10, 4, 24, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(destX, destY - 1, destW * 0.36, Math.max(2, destH * 0.035), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const effectParams = {
+      isRival: true,
+      characterId,
+      turnState,
+      visualConfig,
+      destX: x,
+      destY: y,
+      destW,
+      destH,
+      groundCenterX: destX,
+      groundY: destY,
+      bobNormalized: elevation.bobNormalized,
+      speedPct: rivalSpeedPct,
+      nitroActive: false,
+      timeSec,
+      clipY,
+    };
+
+    renderVehicleEffects(vehicleType, ctx, null, { ...effectParams, phase: 'under' });
 
     ctx.drawImage(
       frame.image,
@@ -282,6 +313,8 @@ export class RoadRenderer {
       destW,
       visibleH,
     );
+
+    renderVehicleEffects(vehicleType, ctx, null, { ...effectParams, phase: 'over' });
   }
 
   drawPolygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
@@ -357,14 +390,9 @@ export class RoadRenderer {
   }
 
   /**
-   * Renderiza o veículo do jogador (Fiat Uno Mean Machine) a partir da spritesheet 3x2,
-   * inspirado em Render.player de road_racing/common.js, com suporte a:
-   * - 3 estados de direção (left, straight, right)
-   * - Visão frontal ou olhando para trás (lookingBack / quebra da quarta parede)
-   * - Trepidação (bounce) proporcional à velocidade, intensificada fora da pista
-   * - Sombra de contato fixa no asfalto (independente do bounce)
-   * - Ilusão de rotação nos pneus via ranhuras procedurais (tread scroll)
-   * - Partículas leves de asfalto/poeira saindo da base dos pneus traseiros
+   * Renderiza o veículo do jogador a partir da spritesheet 3x2, delegando
+   * elevação, sombra, partículas e efeitos de propulsão ('wheeled' ou 'hover')
+   * ao módulo vehicleEffects.js sem condicionais por personagem.
    */
   drawPlayer(ctx, player, hillSlope, vehicleBundle, dt = GAME_CONFIG.STEP) {
     const frame = vehicleBundle
@@ -381,19 +409,32 @@ export class RoadRenderer {
     const speedPct = player.speedPercent;
     const revPct = player.revLevel || 0;
     const vibrationPct = Math.max(speedPct, revPct * 0.65);
+    const timeSec = performance.now() / 1000;
 
-    // Atualiza acumulador de rolagem das ranhuras proporcional à velocidade
-    this.wheelScrollOffset = (this.wheelScrollOffset + speedPct * dt * TREAD_SCROLL_SPEED) % 1;
+    const characterId = vehicleBundle.characterId || player.characterId;
+    const { vehicleType, visualConfig } = getCharacterVisualProfile(characterId);
+    const bounceScale =
+      vehicleType === VEHICLE_TYPES.HOVER ? 0.25 : (visualConfig.bounceScale ?? 1.0);
 
-    // Bounce inspirado em Render.player (road_racing/common.js), também ativo ao acelerar em ponto morto
-    const bounceStrength = player.isOffRoad ? 5.0 : revPct > 0.05 && speedPct < 0.01 ? 2.4 : 1.5;
+    // Bounce inspirado em Render.player (road_racing/common.js), escalado por visualConfig
+    const bounceStrength = (player.isOffRoad ? 5.0 : revPct > 0.05 && speedPct < 0.01 ? 2.4 : 1.5) * bounceScale;
     const randomSign = Math.random() < 0.5 ? -1 : 1;
     const bounceY =
       vibrationPct > 0.01 ? bounceStrength * Math.random() * vibrationPct * resolution * randomSign : 0;
     const offRoadShakeX =
       player.isOffRoad && speedPct > 0.05
-        ? 2.8 * Math.random() * speedPct * resolution * (Math.random() < 0.5 ? -1 : 1)
+        ? 2.8 * bounceScale * Math.random() * speedPct * resolution * (Math.random() < 0.5 ? -1 : 1)
         : 0;
+
+    // Elevação e flutuação aerodinâmica (0 para 'wheeled'; hoverHeight + bobbing para 'hover')
+    const elevation = computeVehicleElevation({
+      vehicleType,
+      visualConfig,
+      turnState: player.turnState,
+      tiltAngle: player.tiltAngle,
+      timeSec,
+      scaleFactor: resolution,
+    });
 
     // Ajuste sutil de altura em subidas/descidas e deslocamento lateral ao virar
     const uphillOffset = hillSlope > 12 ? -6 : hillSlope < -12 ? 4 : 0;
@@ -404,34 +445,46 @@ export class RoadRenderer {
     const destH = Math.round(destW * (frame.sh / frame.sw));
     const bottomTrimPx = Math.round(destH * (frame.bottomPadRatio || 0));
 
-    // Posição firme no asfalto (sem bounce) para a sombra de contato e emissão de partículas
+    // Posição firme no asfalto (sem bounce/hover) para a sombra de contato e emissão de partículas
     const groundCenterX = width / 2 + steerShiftX;
     const groundY = height - 14 + uphillOffset;
 
-    // Posição do sprite (com bounce e trepidação off-road)
-    const centerX = groundCenterX + offRoadShakeX;
-    const bottomY = groundY + bounceY;
+    // Posição do sprite (com bounce, flutuação hover e balanço lateral em curvas)
+    const centerX = groundCenterX + offRoadShakeX + elevation.swayX;
+    const bottomY = groundY + bounceY - elevation.liftY;
     const destX = Math.round(centerX - destW / 2);
-    // Compensa a margem transparente abaixo dos pneus para assentar o carro na pista
     const destY = Math.round(bottomY - destH + bottomTrimPx);
 
-    const wheels = getWheelOffsets(vehicleBundle.characterId, player.turnState);
+    const effectParams = {
+      isRival: false,
+      characterId,
+      turnState: player.turnState,
+      visualConfig,
+      destX,
+      destY,
+      destW,
+      destH,
+      groundCenterX,
+      groundY,
+      bobNormalized: elevation.bobNormalized,
+      speedPct,
+      nitroActive: Boolean(player.nitroActive),
+      revPct,
+      timeSec,
+      dt,
+      player,
+    };
 
     ctx.save();
 
-    // 1. Sombra de contato fixa e suave no asfalto (não acompanha o bounce do sprite)
-    this._drawContactShadow(ctx, groundCenterX, groundY - 3, destW);
+    // 1. Efeitos sob o veículo (sombra de contato/projetada, partículas e chamas de turbinas)
+    renderVehicleEffects(vehicleType, ctx, this.effectsState, { ...effectParams, phase: 'under' });
 
-    // 2. Atualiza e renderiza partículas de asfalto/poeira saindo da base dos pneus traseiros
-    this._updateAndDrawTireParticles(ctx, dt, player, wheels, destX, destY, destW, destH, groundY);
-
-    // 3. Recorte dinâmico do frame [row, col] na spritesheet 3x2
+    // 2. Recorte dinâmico do frame [row, col] na spritesheet 3x2
     ctx.drawImage(frame.image, frame.sx, frame.sy, frame.sw, frame.sh, destX, destY, destW, destH);
 
-    // 4. Ranhuras procedurais nos pneus (Tread Scroll) recortadas na área de cada pneu
-    if (speedPct > 0.005) {
-      this._drawTireTreadScroll(ctx, wheels, destX, destY, destW, destH, speedPct);
-    }
+    // 3. Efeitos sobre o veículo (ranhuras dos pneus ou brilho dos bocais das turbinas)
+    renderVehicleEffects(vehicleType, ctx, this.effectsState, { ...effectParams, phase: 'over' });
 
     // Glow sutil de luz de freio quando o jogador freia
     if (player.isBraking) {
@@ -451,146 +504,6 @@ export class RoadRenderer {
     }
 
     ctx.restore();
-  }
-
-  /**
-   * Sombra oval escura e suave ancorada no asfalto (firme durante o bounce).
-   */
-  _drawContactShadow(ctx, cx, cy, destW) {
-    const rx = destW * 0.42;
-    const ry = 16;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(1, ry / rx);
-
-    const grad = ctx.createRadialGradient(0, 0, rx * 0.18, 0, 0, rx);
-    grad.addColorStop(0, 'rgba(8, 3, 20, 0.68)');
-    grad.addColorStop(0.65, 'rgba(8, 3, 20, 0.42)');
-    grad.addColorStop(1, 'rgba(8, 3, 20, 0)');
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  /**
-   * Desenha 3 linhas horizontais semitransparentes rolando de cima para baixo
-   * dentro da área recortada (ctx.clip) de cada pneu traseiro.
-   */
-  _drawTireTreadScroll(ctx, wheels, destX, destY, destW, destH, speedPct) {
-    const treadBands = 3;
-    const motionAlpha = Math.min(1, 0.45 + speedPct * 0.55);
-
-    for (let i = 0; i < wheels.length; i++) {
-      const wheel = wheels[i];
-      const wx = destX + wheel.x * destW;
-      const wy = destY + wheel.y * destH;
-      const ww = wheel.w * destW;
-      const wh = wheel.h * destH;
-
-      const spacing = wh / treadBands;
-      const scrollPx = this.wheelScrollOffset * spacing;
-      const darkLineH = Math.max(2, Math.round(wh * 0.095));
-      const lightLineH = Math.max(1.5, Math.round(wh * 0.055));
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(wx, wy, ww, wh, Math.max(2, ww * 0.14));
-      ctx.clip();
-
-      for (let b = -1; b <= treadBands; b++) {
-        const lineY = wy + b * spacing + scrollPx;
-
-        // Sulco escuro da borracha
-        ctx.fillStyle = `rgba(0, 0, 0, ${(0.3 * motionAlpha).toFixed(3)})`;
-        ctx.fillRect(wx, lineY, ww, darkLineH);
-
-        // Reflexo sutil na borda da ranhura
-        ctx.fillStyle = `rgba(255, 255, 255, ${(0.1 * motionAlpha).toFixed(3)})`;
-        ctx.fillRect(wx, lineY + darkLineH, ww, lightLineH);
-      }
-
-      ctx.restore();
-    }
-  }
-
-  /**
-   * Sistema leve de partículas (poeira/fumaça cinza claro no asfalto, tons quentes
-   * fora da pista) saindo da base dos pneus traseiros.
-   */
-  _updateAndDrawTireParticles(ctx, dt, player, wheels, destX, destY, destW, destH, groundY) {
-    const speedPct = player.speedPercent;
-    const revPct = player.revLevel || 0;
-    const isRevving = revPct > 0.15 && speedPct < 0.02;
-    const isTurning = player.turnState !== 'straight';
-
-    // Emite novas partículas proporcionalmente à velocidade (ou ao acelerar em ponto morto no grid)
-    if ((speedPct > 0.08 || isRevving) && wheels.length > 0) {
-      let emitRate = isRevving ? revPct * 26 : speedPct * 22; // partículas/seg em reta no asfalto
-      if (isTurning) emitRate *= 1.85;
-      if (player.isOffRoad) emitRate *= 2.4;
-
-      this._particleEmitCarry += emitRate * dt;
-      const toSpawn = Math.floor(this._particleEmitCarry);
-      this._particleEmitCarry -= toSpawn;
-
-      const intensity = isRevving ? revPct : speedPct;
-
-      for (let n = 0; n < toSpawn; n++) {
-        if (this.tireParticles.length >= MAX_TIRE_PARTICLES) {
-          this.tireParticles.shift();
-        }
-
-        const wheel = wheels[n % wheels.length];
-        const baseX = destX + (wheel.x + wheel.w * 0.5) * destW + (Math.random() - 0.5) * (wheel.w * destW * 0.7);
-        const baseY = Math.min(groundY - 2, destY + (wheel.y + wheel.h) * destH);
-        const turnDrift = isRevving ? 0 : -player.tiltAngle * (45 + speedPct * 70);
-        const maxLife = player.isOffRoad ? 0.36 + Math.random() * 0.22 : 0.24 + Math.random() * 0.16;
-
-        this.tireParticles.push({
-          x: baseX,
-          y: baseY,
-          vx: turnDrift + (Math.random() - 0.5) * 44,
-          vy: (isRevving ? 6 : 14) + intensity * 26 + Math.random() * 14,
-          w: (player.isOffRoad ? 10 : 7) + Math.random() * 8 * intensity,
-          h: (player.isOffRoad ? 5 : 3) + Math.random() * 3,
-          grow: player.isOffRoad ? 24 : 16,
-          life: maxLife,
-          maxLife,
-          offRoad: player.isOffRoad,
-          baseAlpha: player.isOffRoad ? 0.48 : isRevving ? 0.34 : isTurning ? 0.34 : 0.24,
-        });
-      }
-    }
-
-    // Atualiza e desenha partículas ativas
-    for (let i = this.tireParticles.length - 1; i >= 0; i--) {
-      const p = this.tireParticles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.tireParticles.splice(i, 1);
-        continue;
-      }
-
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.w += p.grow * dt;
-      p.h += p.grow * 0.45 * dt;
-
-      const t = p.life / p.maxLife;
-      const alpha = p.baseAlpha * t;
-
-      ctx.fillStyle = p.offRoad
-        ? `rgba(255, 168, 76, ${alpha.toFixed(3)})`
-        : `rgba(210, 215, 226, ${alpha.toFixed(3)})`;
-
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, p.w * 0.5, p.h * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   /**

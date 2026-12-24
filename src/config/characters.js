@@ -1,5 +1,23 @@
 import { FACE_SPRITE_SHEET, FACE_STATES, getFaceSpriteCell } from './sprites.js';
 
+export const VEHICLE_TYPES = Object.freeze({
+  WHEELED: 'wheeled',
+  HOVER: 'hover',
+});
+
+export const DEFAULT_VISUAL_CONFIG = Object.freeze({
+  [VEHICLE_TYPES.WHEELED]: Object.freeze({
+    bounceScale: 1.0,
+  }),
+  [VEHICLE_TYPES.HOVER]: Object.freeze({
+    hoverHeight: 18,
+    hoverBobAmplitude: 5,
+    hoverBobSpeed: 3.5,
+    shadowScale: 0.85,
+    shadowAlpha: 0.35,
+  }),
+});
+
 /**
  * Registro centralizado de personagens jogáveis do O3R — OutOfOffice Racers.
  *
@@ -15,6 +33,8 @@ export const CHARACTERS = Object.freeze([
     subtitle: 'Uno Máquina do Mal',
     carSpritePath: './cars/dick_bigodista.png',
     faceSpritePath: './faces/dick_bigodista.png',
+    vehicleType: VEHICLE_TYPES.WHEELED,
+    visualConfig: Object.freeze({ bounceScale: 1.0 }),
     available: true,
     accentColor: '#FF9E2C',
     quotes: Object.freeze([
@@ -32,6 +52,8 @@ export const CHARACTERS = Object.freeze([
     subtitle: 'Durepox',
     carSpritePath: './cars/mumu_roncador.png',
     faceSpritePath: './faces/mumu_roncador.png',
+    vehicleType: VEHICLE_TYPES.WHEELED,
+    visualConfig: Object.freeze({ bounceScale: 1.0 }),
     available: true,
     accentColor: '#00D4FF',
     quotes: Object.freeze([
@@ -51,6 +73,8 @@ export const CHARACTERS = Object.freeze([
     subtitle: 'Momóvel',
     carSpritePath: './cars/momo_rocha.png',
     faceSpritePath: './faces/momo_rocha.png',
+    vehicleType: VEHICLE_TYPES.WHEELED,
+    visualConfig: Object.freeze({ bounceScale: 1.0 }),
     available: true,
     accentColor: '#FF2E88',
     quotes: Object.freeze([
@@ -61,6 +85,32 @@ export const CHARACTERS = Object.freeze([
       'Na dúvida, resolve no tacape... e no acelerador!',
       'Milker man!',
       'Bati o ponto com a clava e vim acelerar!',
+    ]),
+  }),
+  Object.freeze({
+    id: 'papaiver',
+    name: 'Papaiver',
+    carName: 'Duster Voadora',
+    subtitle: 'Duster Voadora',
+    carSpritePath: './cars/papaiver.png',
+    faceSpritePath: './faces/papaiver.png',
+    vehicleType: VEHICLE_TYPES.HOVER,
+    visualConfig: Object.freeze({
+      hoverHeight: 20,
+      hoverBobAmplitude: 6,
+      hoverBobSpeed: 3.2,
+      shadowScale: 0.85,
+      shadowAlpha: 0.32,
+    }),
+    available: true,
+    accentColor: '#00D4FF',
+    quotes: Object.freeze([
+      'Quem precisa de pneu quando se tem um clipe e uma turbina?!',
+      'Calma que eu acabei de ajustar o fluxo com fita isolante!',
+      'Cuidado embaixo que eu vou decolar!',
+      'Engenharia de garagem na veia!',
+      'Fiz essa turbina com um grampeador e dois cafés!',
+      'Pista esburacada? Problema de quem anda no chão!',
     ]),
   }),
 ]);
@@ -85,6 +135,22 @@ export function getCharacterById(characterId = DEFAULT_CHARACTER_ID) {
     CHARACTERS.find((char) => char.id === DEFAULT_CHARACTER_ID) ||
     CHARACTERS[0]
   );
+}
+
+/**
+ * Retorna o tipo de propulsão ('wheeled' | 'hover') e a configuração visual
+ * mesclada com os padrões do tipo de veículo.
+ *
+ * @param {string} characterId
+ */
+export function getCharacterVisualProfile(characterId = DEFAULT_CHARACTER_ID) {
+  const char = CHARACTERS.find((c) => c.id === characterId) || getCharacterById(characterId);
+  const vehicleType = char?.vehicleType || VEHICLE_TYPES.WHEELED;
+  const defaults = DEFAULT_VISUAL_CONFIG[vehicleType] || DEFAULT_VISUAL_CONFIG[VEHICLE_TYPES.WHEELED];
+  return {
+    vehicleType,
+    visualConfig: { ...defaults, ...(char?.visualConfig || {}) },
+  };
 }
 
 /**
