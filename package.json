@@ -13,6 +13,7 @@
     "build:release": "vite build --mode release",
     "build:debug": "vite build --mode debug",
     "preview": "vite preview",
+    "optimize:assets": "./scripts/optimize-assets.sh",
     "deploy": "./scripts/deploy.sh",
     "undeploy": "./scripts/undeploy.sh"
   },

@@ -1,4 +1,4 @@
-.PHONY: install dev dev-release build-web build-web-debug build-web-release build-linux build-windows build-go build build-all build-debug build-release package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux run clean
+.PHONY: install dev dev-release optimize-assets build-web build-web-debug build-web-release build-linux build-windows build-go build build-all build-debug build-release package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux run clean
 
 GO_BIN := $(shell command -v go || echo /usr/local/go/bin/go)
 MODE ?= release
@@ -11,6 +11,9 @@ dev:
 
 dev-release:
 	npm run dev:release
+
+optimize-assets:
+	./scripts/optimize-assets.sh
 
 build-web:
 	O3R_BUILD_MODE=$(MODE) ./scripts/build-web.sh $(MODE)
