@@ -125,3 +125,24 @@ Os executáveis nativos embutem todo o bundle `dist/` em um único binário est�
 - `-port <numero>`: porta HTTP local inicial (padrão `8090`; busca automaticamente outra porta livre se ocupada).
 - `-server`: executa apenas o servidor HTTP local sem abrir a janela desktop.
 - `-debug`: habilita logs detalhados e abre DevTools na janela do aplicativo.
+
+## Android e Controles Touch
+
+O jogo inclui suporte oficial para Android via **Capacitor** (`dev.carlosamorim.o3r`), orientação paisagem fixa (`sensorLandscape`), tela cheia imersiva e um **overlay multi-touch** modular (`src/engine/TouchController.js`) com:
+
+- **Direção (◀ / ▶):** pad esquerdo com suporte a deslize contínuo (*slide-to-steer*).
+- **Aceleração e Freio (`ACEL` / `FREIO`), `NITRO` (⚡) e Provocação (`TAUNT` 😈):** botões independentes com rastreamento multi-touch simultâneo.
+- **Botão `Touch: AUTO / ON / OFF`** no cabeçalho para testar o overlay touch diretamente no desktop.
+- **Proteção de Menus Touch:** bloqueio de cliques fantasma em transições de tela e prevenção de seleção acidental ao arrastar os carrosséis de pilotos e pistas.
+
+### Comandos Android
+
+| Comando | Descrição |
+|---|---|
+| `make android-sync` / `npm run android:sync` | Compila o bundle web e sincroniza `dist/` com `android/` |
+| `make android-apk-debug` / `./scripts/build-android.sh --debug` | Gera o APK Debug instalável em `dist-android/o3r-android-debug.apk` |
+| `make android-apk-release` / `./scripts/build-android.sh --release` | Gera o APK Release (assinado se `android/keystore.properties` estiver presente) |
+| `make android-install` / `./scripts/install-android.sh` | Compila e instala o APK no dispositivo/emulador conectado via `adb` |
+| `make android-uninstall` / `./scripts/uninstall-android.sh` | Remove `dev.carlosamorim.o3r` do dispositivo/emulador via `adb` |
+
+No GitHub Actions, o workflow `.github/workflows/release.yml` compila automaticamente o APK Android (assinado via secrets `ANDROID_KEYSTORE_*` ou Debug instalável como fallback) e o anexa à GitHub Release ao publicar tags `v*`.

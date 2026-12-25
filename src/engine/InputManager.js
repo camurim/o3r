@@ -36,9 +36,10 @@ const PREVENT_DEFAULT_CODES = new Set([
 ]);
 
 export class InputManager {
-  constructor(playerCount = 1, gamepadManager = null) {
+  constructor(playerCount = 1, gamepadManager = null, touchController = null) {
     this.playerCount = Math.max(1, Math.min(MAX_LOCAL_PLAYERS, playerCount));
     this.gamepadManager = gamepadManager;
+    this.touchController = touchController;
     this.pressed = new Set();
     this.justPressedGlobal = new Set();
     this.justPressedByPlayer = Array.from({ length: MAX_LOCAL_PLAYERS }, () => new Set());
@@ -126,15 +127,20 @@ export class InputManager {
     const controls = getControlsForPlayer(playerIndex, this.playerCount);
     const isPressed = (codes) => codes.some((code) => this.pressed.has(code));
     const pad = this.gamepadManager ? this.gamepadManager.getSlot(playerIndex) : null;
+    const touch =
+      playerIndex === 0 && this.touchController ? this.touchController.consumeState() : null;
 
     return {
-      left: isPressed(controls.left) || Boolean(pad?.left),
-      right: isPressed(controls.right) || Boolean(pad?.right),
-      accelerate: isPressed(controls.accelerate) || Boolean(pad?.accelerate),
-      brake: isPressed(controls.brake) || Boolean(pad?.brake),
-      nitro: isPressed(controls.nitro) || Boolean(pad?.nitro),
+      left: isPressed(controls.left) || Boolean(pad?.left) || Boolean(touch?.left),
+      right: isPressed(controls.right) || Boolean(pad?.right) || Boolean(touch?.right),
+      accelerate:
+        isPressed(controls.accelerate) || Boolean(pad?.accelerate) || Boolean(touch?.accelerate),
+      brake: isPressed(controls.brake) || Boolean(pad?.brake) || Boolean(touch?.brake),
+      nitro: isPressed(controls.nitro) || Boolean(pad?.nitro) || Boolean(touch?.nitro),
       tauntTriggered:
-        this.consumePlayerJustPressed(playerIndex, 'taunt') || Boolean(pad?.tauntTriggered),
+        this.consumePlayerJustPressed(playerIndex, 'taunt') ||
+        Boolean(pad?.tauntTriggered) ||
+        Boolean(touch?.tauntTriggered),
     };
   }
 

@@ -1,4 +1,4 @@
-.PHONY: install dev dev-release optimize-assets build-web build-web-debug build-web-release build-linux build-windows build-go build build-all build-debug build-release package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux run clean
+.PHONY: install dev dev-release optimize-assets build-web build-web-debug build-web-release build-linux build-windows build-go build build-all build-debug build-release package package-linux package-windows package-windows-installer package-macos release test-go install-linux uninstall-linux android-sync android-apk-debug android-apk-release android-apk android-install android-install-only android-install-release android-uninstall android-clean run clean
 
 GO_BIN := $(shell command -v go || echo /usr/local/go/bin/go)
 MODE ?= release
@@ -75,8 +75,35 @@ install-linux: build-linux
 uninstall-linux:
 	./scripts/uninstall-linux.sh
 
+android-sync:
+	npm run android:sync
+
+android-apk-debug:
+	./scripts/build-android.sh --debug
+
+android-apk-release:
+	./scripts/build-android.sh --release
+
+android-apk:
+	./scripts/build-android.sh --all
+
+android-install:
+	./scripts/install-android.sh --debug
+
+android-install-only:
+	./scripts/install-android.sh --debug --skip-build
+
+android-install-release:
+	./scripts/install-android.sh --release
+
+android-uninstall:
+	./scripts/uninstall-android.sh
+
+android-clean:
+	cd android && ./gradlew clean
+
 run: build-linux
 	./o3r
 
 clean:
-	rm -rf dist dist-release o3r o3r.exe o3r-linux-* o3r-windows-* rsrc_windows_amd64.syso
+	rm -rf dist dist-release dist-android o3r o3r.exe o3r-linux-* o3r-windows-* rsrc_windows_amd64.syso

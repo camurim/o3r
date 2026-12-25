@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">O3R - OutOfOffice Racers</string>
+    <string name="title_activity_main">O3R - OutOfOffice Racers</string>
+    <string name="package_name">dev.carlosamorim.o3r</string>
+    <string name="custom_url_scheme">dev.carlosamorim.o3r</string>
+</resources>

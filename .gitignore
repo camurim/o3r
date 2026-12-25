@@ -4,6 +4,7 @@ node_modules/
 # Build outputs
 dist/
 dist-release/
+dist-android/
 build/
 .vite/
 .deploy/
@@ -11,6 +12,16 @@ o3r
 o3r.exe
 o3r-linux-*
 o3r-windows-*
+
+# Android / Capacitor
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/*.keystore
+android/app/src/main/assets/public/
 
 # Environment & secrets
 .env

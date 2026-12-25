@@ -1,3 +1,5 @@
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
   DEFAULT_CHARACTER_ID,
   getAvailableCharacters,
@@ -18,6 +20,7 @@ import { GamepadManager } from './engine/GamepadManager.js';
 import { InputManager } from './engine/InputManager.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { renderSplitScreen } from './engine/splitScreenRenderer.js';
+import { detectTouchDevice, TouchController } from './engine/TouchController.js';
 import { TrackStorage } from './engine/TrackStorage.js';
 import { ParallaxBackground } from './render/ParallaxBackground.js';
 import { ReactionManager } from './render/reactionManager.js';
@@ -140,6 +143,24 @@ async function bootstrap() {
     syncFullscreenButton();
   }
 
+  const isNativeAndroid = Capacitor.isNativePlatform();
+  const isTouchCapable = detectTouchDevice() || isNativeAndroid;
+  document.body.classList.toggle('is-native-android', isNativeAndroid);
+  document.body.classList.toggle('is-touch-device', isTouchCapable);
+
+  const touchToggleBtn = document.getElementById('touch-toggle-btn');
+  const portraitWarningEl = document.getElementById('portrait-warning');
+
+  const syncPortraitWarning = () => {
+    if (!portraitWarningEl) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const shouldWarn = isTouchCapable && isPortrait && Math.min(window.innerWidth, window.innerHeight) <= 900;
+    portraitWarningEl.hidden = !shouldWarn;
+  };
+  window.addEventListener('resize', syncPortraitWarning);
+  window.addEventListener('orientationchange', syncPortraitWarning);
+  syncPortraitWarning();
+
   const gamepadStatusEl = document.getElementById('gamepad-status');
   const gamepads = new GamepadManager({
     onStatusChange: (count) => {
@@ -158,8 +179,38 @@ async function bootstrap() {
   });
   gamepads.attach();
 
-  const input = new InputManager(gameState.playerCount, gamepads);
   const sound = new SoundManager();
+  const touch = new TouchController({
+    onFirstInteraction: () => {
+      // Desbloqueia Web Audio no primeiro toque em dispositivos móveis
+      if (sound.ctx && sound.ctx.state === 'suspended') {
+        void sound.ctx.resume().catch(() => {});
+      }
+    },
+    onModeChange: (mode) => {
+      if (touchToggleBtn instanceof HTMLButtonElement) {
+        touchToggleBtn.textContent = `Touch: ${mode.toUpperCase()}`;
+        touchToggleBtn.classList.toggle('is-active', mode === 'on');
+      }
+    },
+  });
+  touch.attach();
+
+  if (touchToggleBtn instanceof HTMLButtonElement) {
+    touchToggleBtn.textContent = `Touch: ${touch.overrideMode.toUpperCase()}`;
+    touchToggleBtn.addEventListener('click', () => {
+      touch.cycleOverrideMode();
+      touchToggleBtn.blur();
+    });
+  }
+
+  const syncTouchOverlayState = () => {
+    const canDrive =
+      (gameState.screen === 'COUNTDOWN' || gameState.screen === 'RACING') && !gameState.isPaused;
+    touch.setActive(canDrive);
+  };
+
+  const input = new InputManager(gameState.playerCount, gamepads, touch);
   const trackBuilder = new TrackBuilder();
   const initialTrackConfig = TrackStorage.getById(gameState.selectedTrackId);
   let track = trackBuilder.buildTrack(initialTrackConfig, {
@@ -297,6 +348,7 @@ async function bootstrap() {
     const ctxText = `${roundPrefix}${(track?.name || '').toUpperCase()} • ${activeChar.name.toUpperCase()}`;
 
     hud.setPaused(next, ctxText);
+    syncTouchOverlayState();
     input.clearJustPressed();
     sound.playClick();
   }
@@ -347,6 +399,7 @@ async function bootstrap() {
     countdown.goFadeTimer = 0;
     countdown.mpFinishTimer = null;
     gameState.screen = 'COUNTDOWN';
+    syncTouchOverlayState();
     hud.setCountdown('3');
     sound.playCountdownBeep(false);
   }
@@ -434,6 +487,7 @@ async function bootstrap() {
     gameState.isPaused = false;
     hud.setPaused(false);
     gameState.screen = 'EDITOR';
+    syncTouchOverlayState();
     countdown.elapsed = 0;
     countdown.lastStep = null;
     countdown.goFadeTimer = 0;
@@ -445,6 +499,7 @@ async function bootstrap() {
 
   function openCharacterSelect() {
     gameState.screen = 'SELECT';
+    syncTouchOverlayState();
     gameState.editorTestTrack = null;
     gameState.championshipState = championship.reset();
     hud.setChampionshipRoundInfo(null);
@@ -522,6 +577,36 @@ async function bootstrap() {
   });
   characterSelect.attach();
   characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId, gameState.gameMode);
+  syncTouchOverlayState();
+
+  // Botão físico/gesto Voltar do Android: pausa durante corrida e navega de volta nos menus
+  const handleAndroidBackButton = () => {
+    if (gameState.screen === 'COUNTDOWN' || gameState.screen === 'RACING') {
+      togglePause();
+      return;
+    }
+    if (gameState.screen === 'EDITOR') {
+      openCharacterSelect();
+      return;
+    }
+    if (gameState.screen === 'FINISHED') {
+      if (gameState.editorTestTrack) {
+        openTrackEditor();
+      } else {
+        openCharacterSelect();
+      }
+      return;
+    }
+    if (gameState.screen === 'SELECT' && isNativeAndroid) {
+      void CapacitorApp.exitApp();
+    }
+  };
+
+  if (isNativeAndroid) {
+    void CapacitorApp.addListener('backButton', () => {
+      handleAndroidBackButton();
+    }).catch(() => {});
+  }
 
   // Expõe helpers globais para testes rápidos e futura integração com o Editor de Pistas
   window.O3R_STATE = gameState;
@@ -732,6 +817,8 @@ async function bootstrap() {
         countdown.mpFinishTimer = null;
         reactions.clearAll();
         gameState.screen = 'FINISHED';
+        syncTouchOverlayState();
+        hud.lockModalInteraction(260);
         hud.hideCountdown();
 
         if (players.length >= 2) {
@@ -788,6 +875,8 @@ async function bootstrap() {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       document.removeEventListener('fullscreenchange', syncFullscreenButton);
+      window.removeEventListener('resize', syncPortraitWarning);
+      window.removeEventListener('orientationchange', syncPortraitWarning);
       if (heartbeatTimerId !== null) {
         window.clearInterval(heartbeatTimerId);
       }
@@ -801,6 +890,7 @@ async function bootstrap() {
       }
       delete window.testReaction;
       loop.stop();
+      touch.detach();
       input.detach();
       gamepads.detach();
       characterSelect.detach();

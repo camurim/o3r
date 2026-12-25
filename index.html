@@ -2,7 +2,10 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>O3R — OutOfOffice Racers</title>
     <meta name="theme-color" content="#2B1B4E" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
@@ -33,6 +36,14 @@
           <span id="hud-status" class="hud-badge">READY</span>
           <span id="hud-fps" class="fps-chip">60 FPS</span>
           <button
+            id="touch-toggle-btn"
+            class="fullscreen-btn touch-toggle-btn"
+            type="button"
+            title="Alternar controles virtuais na tela (AUTO / ON / OFF)"
+          >
+            Touch: AUTO
+          </button>
+          <button
             id="fullscreen-btn"
             class="fullscreen-btn"
             type="button"
@@ -57,6 +68,76 @@
           </canvas>
 
           <div class="crt-overlay" aria-hidden="true"></div>
+
+          <!-- Virtual Multi-Touch Controls Overlay (Active only during COUNTDOWN / RACING) -->
+          <div
+            id="touch-controls-overlay"
+            class="touch-controls-overlay"
+            hidden
+            aria-label="Controles virtuais na tela"
+          >
+            <div class="touch-zone touch-zone--left">
+              <div id="touch-steer-pad" class="touch-steer-pad" role="group" aria-label="Direção">
+                <button
+                  type="button"
+                  class="touch-btn touch-btn--steer"
+                  data-touch-action="left"
+                  aria-label="Virar à esquerda"
+                >
+                  <span class="touch-arrow" aria-hidden="true">◀</span>
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn touch-btn--steer"
+                  data-touch-action="right"
+                  aria-label="Virar à direita"
+                >
+                  <span class="touch-arrow" aria-hidden="true">▶</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="touch-zone touch-zone--right">
+              <div class="touch-secondary-row">
+                <button
+                  type="button"
+                  class="touch-btn touch-btn--taunt"
+                  data-touch-action="taunt"
+                  aria-label="Provocar"
+                >
+                  <span class="touch-btn-icon" aria-hidden="true">😈</span>
+                  <span class="touch-btn-label">TAUNT</span>
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn touch-btn--nitro"
+                  data-touch-action="nitro"
+                  aria-label="Ativar Nitro"
+                >
+                  <span class="touch-btn-icon" aria-hidden="true">⚡</span>
+                  <span class="touch-btn-label">NITRO</span>
+                </button>
+              </div>
+              <div class="touch-pedals-row">
+                <button
+                  type="button"
+                  class="touch-btn touch-btn--brake"
+                  data-touch-action="brake"
+                  aria-label="Frear"
+                >
+                  <span class="touch-btn-label">FREIO</span>
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn touch-btn--accel"
+                  data-touch-action="accelerate"
+                  aria-label="Acelerar"
+                >
+                  <span class="touch-btn-label">ACEL</span>
+                </button>
+              </div>
+            </div>
+          </div>
 
           <!-- Retro Arcade HUD Overlay -->
           <div class="hud-overlay">
@@ -581,6 +662,17 @@
           <kbd>1</kbd><span class="control-sep">-</span><kbd>6</kbd>
         </div>
       </footer>
+    </div>
+
+    <!-- Aviso de orientação retrato em dispositivos móveis -->
+    <div id="portrait-warning" class="portrait-warning" hidden role="alert" aria-live="polite">
+      <div class="portrait-warning-card">
+        <div class="portrait-warning-icon" aria-hidden="true">📱↻</div>
+        <h2 class="portrait-warning-title">GIRE O CELULAR</h2>
+        <p class="portrait-warning-text">
+          Use o aparelho na horizontal (paisagem) para jogar O3R com os controles na tela.
+        </p>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

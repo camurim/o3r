@@ -1,0 +1,13 @@
+{
+  "appId": "dev.carlosamorim.o3r",
+  "appName": "O3R - OutOfOffice Racers",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "backgroundColor": "#2B1B4E",
+    "allowMixedContent": true
+  }
+}

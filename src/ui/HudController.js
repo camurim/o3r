@@ -84,6 +84,7 @@ export class HudController {
 
     this.cabinetFrame = document.getElementById('cabinet-frame');
     this._cache = {};
+    this._modalLockedUntil = 0;
     this._ledElements = this._buildLedScale();
     this._fuelSegElements = this._buildFuelSegments();
     this.portrait = new PortraitController();
@@ -106,6 +107,7 @@ export class HudController {
 
     if (this.el.resumeBtn && onResume) {
       this.el.resumeBtn.addEventListener('click', () => {
+        if (performance.now() < this._modalLockedUntil) return;
         onResume();
         this.el.resumeBtn.blur();
       });
@@ -115,6 +117,7 @@ export class HudController {
       const bindRestart = (btn) => {
         if (!btn) return;
         btn.addEventListener('click', () => {
+          if (performance.now() < this._modalLockedUntil) return;
           onRestart();
           btn.blur();
         });
@@ -127,6 +130,7 @@ export class HudController {
       const bindSwitch = (btn) => {
         if (!btn) return;
         btn.addEventListener('click', () => {
+          if (btn !== this.el.changePilotBtn && performance.now() < this._modalLockedUntil) return;
           onSwitchPilot();
           btn.blur();
         });
@@ -138,6 +142,7 @@ export class HudController {
 
     if (this.el.nextRoundBtn && onNextRound) {
       this.el.nextRoundBtn.addEventListener('click', () => {
+        if (performance.now() < this._modalLockedUntil) return;
         onNextRound();
         this.el.nextRoundBtn.blur();
       });
@@ -147,6 +152,7 @@ export class HudController {
       const bindEditor = (btn) => {
         if (!btn) return;
         btn.addEventListener('click', () => {
+          if (btn !== this.el.backEditorBtn && performance.now() < this._modalLockedUntil) return;
           onBackToEditor();
           btn.blur();
         });
@@ -157,7 +163,14 @@ export class HudController {
     }
   }
 
+  lockModalInteraction(ms = 240) {
+    this._modalLockedUntil = performance.now() + ms;
+  }
+
   setPaused(isPaused, contextText = '') {
+    if (isPaused) {
+      this.lockModalInteraction(240);
+    }
     if (this.el.pauseOverlay) {
       this.el.pauseOverlay.hidden = !isPaused;
     }

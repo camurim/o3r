@@ -3083,3 +3083,340 @@ kbd {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Touch Menu Fixes & Mobile Ergonomics
+   ========================================================================== */
+
+button,
+.char-card,
+.track-option,
+.mode-btn,
+.player-count-btn,
+.track-carousel-btn,
+.mute-btn,
+.restart-btn,
+.switch-pilot-btn,
+.select-start-btn,
+.select-editor-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.select-cards-grid,
+.select-tracks-grid {
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+
+.game-canvas {
+  touch-action: none;
+}
+
+.hud-top-right {
+  position: relative;
+  z-index: 4;
+}
+
+/* ==========================================================================
+   Virtual Multi-Touch Controls Overlay (Android / Mobile / Desktop Test)
+   ========================================================================== */
+
+.touch-controls-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 max(1rem, env(safe-area-inset-right, 0px)) max(0.85rem, env(safe-area-inset-bottom, 0px))
+    max(1rem, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.touch-controls-overlay[hidden] {
+  display: none !important;
+}
+
+.touch-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  pointer-events: none;
+}
+
+.touch-steer-pad {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem;
+  border-radius: 18px;
+  background: rgba(20, 11, 41, 0.36);
+  border: 1.5px solid rgba(0, 212, 255, 0.32);
+  box-shadow: 0 8px 24px rgba(8, 3, 20, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  border-radius: 14px;
+  font-family: var(--font-title);
+  color: var(--text-main);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 60ms ease, background 80ms ease, box-shadow 80ms ease, border-color 80ms ease;
+}
+
+.touch-btn--steer {
+  width: clamp(64px, 9.5vw, 92px);
+  height: clamp(64px, 9.5vw, 92px);
+  background: rgba(43, 27, 78, 0.62);
+  border: 2px solid rgba(0, 212, 255, 0.68);
+  box-shadow:
+    inset 0 0 12px rgba(0, 212, 255, 0.2),
+    0 4px 14px rgba(8, 3, 20, 0.55);
+  pointer-events: none;
+}
+
+.touch-arrow {
+  font-size: clamp(1.5rem, 2.8vw, 2.2rem);
+  line-height: 1;
+  color: var(--electric-cyan);
+  text-shadow: 0 0 12px rgba(0, 212, 255, 0.8);
+}
+
+.touch-btn--steer.is-pressed {
+  transform: scale(0.93);
+  background: rgba(0, 212, 255, 0.42);
+  border-color: #ffffff;
+  box-shadow:
+    0 0 22px rgba(0, 212, 255, 0.9),
+    inset 0 0 14px rgba(255, 255, 255, 0.45);
+}
+
+.touch-btn--steer.is-pressed .touch-arrow {
+  color: #ffffff;
+}
+
+.touch-secondary-row,
+.touch-pedals-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.touch-btn--nitro {
+  width: clamp(72px, 10vw, 96px);
+  height: clamp(46px, 6.4vw, 58px);
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.45) 0%, rgba(255, 46, 136, 0.52) 100%);
+  border: 2px solid var(--electric-cyan);
+  box-shadow: 0 0 16px rgba(0, 212, 255, 0.45);
+}
+
+.touch-btn--nitro.is-pressed {
+  transform: scale(0.93);
+  background: linear-gradient(135deg, var(--electric-cyan) 0%, var(--retro-magenta) 100%);
+  border-color: #ffffff;
+  box-shadow: 0 0 26px rgba(0, 212, 255, 0.95);
+}
+
+.touch-btn--taunt {
+  width: clamp(58px, 8vw, 76px);
+  height: clamp(46px, 6.4vw, 58px);
+  background: rgba(255, 158, 44, 0.32);
+  border: 2px solid var(--sunset-gold);
+  box-shadow: 0 0 12px rgba(255, 158, 44, 0.35);
+}
+
+.touch-btn--taunt.is-pressed {
+  transform: scale(0.93);
+  background: rgba(255, 158, 44, 0.85);
+  border-color: #ffffff;
+}
+
+.touch-btn--brake {
+  width: clamp(66px, 9.2vw, 88px);
+  height: clamp(66px, 9.2vw, 88px);
+  border-radius: 50%;
+  background: rgba(217, 43, 58, 0.48);
+  border: 2.5px solid var(--arcade-red);
+  box-shadow: 0 0 16px rgba(217, 43, 58, 0.45);
+}
+
+.touch-btn--brake.is-pressed {
+  transform: scale(0.92);
+  background: rgba(217, 43, 58, 0.9);
+  border-color: #ffffff;
+  box-shadow: 0 0 24px rgba(217, 43, 58, 0.95);
+}
+
+.touch-btn--accel {
+  width: clamp(78px, 11vw, 106px);
+  height: clamp(78px, 11vw, 106px);
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 158, 44, 0.62) 0%, rgba(255, 46, 136, 0.58) 100%);
+  border: 2.5px solid var(--sunset-gold);
+  box-shadow: 0 0 20px rgba(255, 158, 44, 0.55);
+}
+
+.touch-btn--accel.is-pressed {
+  transform: scale(0.92);
+  background: linear-gradient(180deg, var(--sunset-gold) 0%, var(--retro-magenta) 100%);
+  border-color: #ffffff;
+  box-shadow: 0 0 28px rgba(255, 158, 44, 0.95);
+}
+
+.touch-btn-icon {
+  font-size: clamp(0.95rem, 1.8vw, 1.2rem);
+  line-height: 1;
+}
+
+.touch-btn-label {
+  font-size: clamp(0.68rem, 1.35vw, 0.92rem);
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-shadow: 0 2px 6px rgba(8, 3, 20, 0.85);
+}
+
+/* Quando o overlay touch está visível, desloca o HUD inferior para o centro-baixo sem colidir com os polegares */
+body.has-touch-overlay .hud-bottom-row {
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0 clamp(148px, 22vw, 220px);
+}
+
+body.has-touch-overlay .hud-panel--portrait {
+  transform: scale(0.84);
+  transform-origin: bottom center;
+}
+
+body.has-touch-overlay .hud-panel--tach {
+  transform: scale(0.84);
+  transform-origin: bottom center;
+}
+
+body.has-touch-overlay .hud-panel--progress {
+  display: none;
+}
+
+/* ==========================================================================
+   Portrait Orientation Warning (Mobile)
+   ========================================================================== */
+
+.portrait-warning {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(14, 7, 30, 0.95);
+  backdrop-filter: blur(8px);
+}
+
+.portrait-warning[hidden] {
+  display: none !important;
+}
+
+.portrait-warning-card {
+  max-width: 340px;
+  text-align: center;
+  padding: 1.6rem 1.4rem;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(43, 27, 78, 0.96) 0%, rgba(20, 11, 41, 0.98) 100%);
+  border: 2px solid var(--sunset-gold);
+  box-shadow: 0 0 32px rgba(255, 46, 136, 0.45);
+}
+
+.portrait-warning-icon {
+  font-size: 2.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.portrait-warning-title {
+  font-family: var(--font-title);
+  font-size: 1.35rem;
+  letter-spacing: 0.08em;
+  color: var(--sunset-gold);
+  margin-bottom: 0.5rem;
+}
+
+.portrait-warning-text {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Android / Mobile Landscape Full-Bleed Layout
+   ========================================================================== */
+
+body.is-native-android .arcade-header,
+body.is-native-android .controls-bar,
+body.is-touch-device .controls-bar {
+  display: none;
+}
+
+body.is-native-android .arcade-shell {
+  padding: 0;
+  gap: 0;
+}
+
+body.is-native-android .cabinet-frame {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+}
+
+@media (pointer: coarse) and (max-height: 540px) {
+  .arcade-header,
+  .controls-bar {
+    display: none;
+  }
+
+  .arcade-shell {
+    padding: 0;
+    gap: 0;
+  }
+
+  .cabinet-frame {
+    border-radius: 0;
+    border: none;
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+  }
+
+  .hud-panel--minimap {
+    display: none;
+  }
+
+  .select-panel {
+    padding: 0.4rem 0.65rem;
+    gap: 0.32rem;
+  }
+
+  .select-hint {
+    display: none;
+  }
+}

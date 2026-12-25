@@ -54,6 +54,8 @@ export class CharacterSelectController {
     this.isOpen = true;
     this._cards = new Map();
     this._trackButtons = new Map();
+    this._interactLockedUntil = 0;
+    this._carouselDragState = new WeakMap();
     this._onKeyDown = this._onKeyDown.bind(this);
 
     this._buildCards();
@@ -61,16 +63,20 @@ export class CharacterSelectController {
     this._buildChampionshipRoadmap();
     this._bindModeButtons();
     this._bindPlayerCountButtons();
+    this._bindCarouselTouchGuard(this.grid);
+    this._bindCarouselTouchGuard(this.tracksGrid);
     this._syncModeUI();
 
     if (this.startBtn) {
       this.startBtn.addEventListener('click', () => {
+        if (this._isInteractionLocked()) return;
         this.confirm();
       });
     }
 
     if (this.editorBtn && this.onOpenEditor) {
       this.editorBtn.addEventListener('click', () => {
+        if (this._isInteractionLocked()) return;
         this.onOpenEditor();
       });
     }
@@ -174,6 +180,8 @@ export class CharacterSelectController {
     initialSelectedIds = this.selectedIds,
   ) {
     this.isOpen = true;
+    // Evita ghost-click/toque residual de menus anteriores acionando controles errados no Android
+    this._interactLockedUntil = performance.now() + 240;
     this.readyStates = [false, false];
     this._activeMouseSlot = 0;
     this.refreshTracks();
@@ -222,9 +230,64 @@ export class CharacterSelectController {
     }
   }
 
+  _isInteractionLocked() {
+    return performance.now() < this._interactLockedUntil;
+  }
+
+  /**
+   * Impede que um gesto de arrastar/rolar horizontalmente no carrossel (touch)
+   * dispare um clique acidental no card sob o dedo ao soltar.
+   */
+  _bindCarouselTouchGuard(container) {
+    if (!container) return;
+    const state = { startX: 0, startY: 0, dragged: false, pointerId: null };
+    this._carouselDragState.set(container, state);
+
+    container.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        state.pointerId = event.pointerId;
+        state.startX = event.clientX;
+        state.startY = event.clientY;
+        state.dragged = false;
+      },
+      { passive: true },
+    );
+
+    container.addEventListener(
+      'pointermove',
+      (event) => {
+        if (state.pointerId !== event.pointerId || state.dragged) return;
+        const dx = Math.abs(event.clientX - state.startX);
+        const dy = Math.abs(event.clientY - state.startY);
+        if (dx > 10 || dy > 10) {
+          state.dragged = true;
+        }
+      },
+      { passive: true },
+    );
+
+    const clearPointer = (event) => {
+      if (state.pointerId === event.pointerId) {
+        state.pointerId = null;
+      }
+    };
+    container.addEventListener('pointerup', clearPointer, { passive: true });
+    container.addEventListener('pointercancel', clearPointer, { passive: true });
+  }
+
+  _wasCarouselDragged(container) {
+    const state = container ? this._carouselDragState.get(container) : null;
+    if (!state || !state.dragged) return false;
+    state.dragged = false;
+    return true;
+  }
+
   _bindPlayerCountButtons() {
     for (const btn of this.playerCountButtons) {
       btn.addEventListener('click', () => {
+        if (this._isInteractionLocked()) return;
         this.setPlayerCount(Number(btn.dataset.players));
         btn.blur();
       });
@@ -245,6 +308,7 @@ export class CharacterSelectController {
   _bindModeButtons() {
     for (const btn of this.modeButtons) {
       btn.addEventListener('click', () => {
+        if (this._isInteractionLocked()) return;
         this.setMode(btn.dataset.mode);
       });
     }
@@ -563,8 +627,13 @@ export class CharacterSelectController {
       btn.appendChild(swatch);
       btn.appendChild(info);
 
-      btn.addEventListener('click', () => {
-        this.setSelectedTrack(track.id);
+      btn.addEventListener('click', (event) => {
+        if (this._isInteractionLocked() || this._wasCarouselDragged(this.tracksGrid)) {
+          event.preventDefault();
+          return;
+        }
+        // Não desloca o carrossel sob o dedo ao tocar diretamente no card
+        this.setSelectedTrack(track.id, { scroll: false });
       });
 
       this.tracksGrid.appendChild(btn);
@@ -641,16 +710,21 @@ export class CharacterSelectController {
         visuals.appendChild(carWrap);
         card.appendChild(visuals);
 
-        card.addEventListener('click', () => {
+        card.addEventListener('click', (event) => {
+          if (this._isInteractionLocked() || this._wasCarouselDragged(this.grid)) {
+            event.preventDefault();
+            return;
+          }
           if (this.playerCount === 2) {
             const slot = this._activeMouseSlot;
             this.readyStates[slot] = true;
-            this.setSelected(char.id, { playerIndex: slot });
+            this.setSelected(char.id, { playerIndex: slot, scroll: false });
             this._activeMouseSlot = slot === 0 ? 1 : 0;
           } else if (this.selectedId === char.id) {
             this.confirm();
           } else {
-            this.setSelected(char.id, { playerIndex: 0 });
+            // Não desloca o carrossel sob o dedo ao tocar diretamente no card
+            this.setSelected(char.id, { playerIndex: 0, scroll: false });
           }
         });
       } else {
