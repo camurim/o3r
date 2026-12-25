@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -172,7 +173,7 @@ func launchChromiumRuntime(runtimeBin, url string, debug bool) error {
 	return nil
 }
 
-func runDesktopWindow(url string, debug bool) error {
+func runDesktopWindow(ctx context.Context, url string, debug bool) error {
 	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return fmt.Errorf("nenhuma sessão gráfica detectada (DISPLAY e WAYLAND_DISPLAY vazios); execute em uma sessão X11/Wayland ou use -server")
 	}
@@ -246,5 +247,6 @@ func runDesktopWindow(url string, debug bool) error {
 	}
 
 	fmt.Printf("Aberto no navegador padrão (%s). Pressione Ctrl+C para encerrar.\n", url)
-	select {}
+	<-ctx.Done()
+	return nil
 }

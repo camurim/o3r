@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestListenWithFallback(t *testing.T) {
@@ -42,5 +44,48 @@ func TestEmbeddedDistIndex(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "O3R") {
 		t.Fatalf("esperava conteúdo HTML do O3R em /")
+	}
+}
+
+func TestWaitForServerReadySuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	err := waitForServerReady(
+		context.Background(),
+		srv.URL,
+		3*time.Second,
+		50*time.Millisecond,
+		20*time.Millisecond,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("esperava sucesso no health-check, mas falhou: %v", err)
+	}
+}
+
+func TestWaitForServerReadyTimeout(t *testing.T) {
+	// Abre e fecha imediatamente uma porta livre para garantir recusa de conexão
+	ln, port, err := listenWithFallback(0, 1)
+	if err != nil {
+		t.Fatalf("erro ao reservar porta para teste: %v", err)
+	}
+	_ = ln.Close()
+
+	unusedURL := "http://127.0.0.1:" + strings.TrimPrefix(ln.Addr().String(), "127.0.0.1:")
+	_ = port
+
+	err = waitForServerReady(
+		context.Background(),
+		unusedURL,
+		350*time.Millisecond,
+		50*time.Millisecond,
+		0,
+		nil,
+	)
+	if err == nil {
+		t.Fatalf("esperava erro de timeout para porta fechada %s", unusedURL)
 	}
 }
