@@ -3292,25 +3292,168 @@ button,
   text-shadow: 0 2px 6px rgba(8, 3, 20, 0.85);
 }
 
-/* Quando o overlay touch está visível, desloca o HUD inferior para o centro-baixo sem colidir com os polegares */
+/* Quando o overlay touch está visível, move retrato e telemetria para as laterais superiores
+   (abaixo do topo e acima dos controles touch), mantendo o centro inferior 100% livre para o carro */
+body.has-touch-overlay .hud-overlay {
+  padding: 0.45rem max(0.7rem, env(safe-area-inset-right, 0px)) 0.45rem
+    max(0.7rem, env(safe-area-inset-left, 0px));
+}
+
+body.has-touch-overlay .hud-top-row {
+  align-items: flex-start;
+}
+
+body.has-touch-overlay .hud-panel--minimap {
+  display: none;
+}
+
 body.has-touch-overlay .hud-bottom-row {
-  justify-content: center;
-  gap: 0.65rem;
-  padding: 0 clamp(148px, 22vw, 220px);
+  position: absolute;
+  top: clamp(3.35rem, 14.5vh, 4.55rem);
+  left: max(0.7rem, env(safe-area-inset-left, 0px));
+  right: max(0.7rem, env(safe-area-inset-right, 0px));
+  bottom: auto;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0;
+  gap: 0.5rem;
+  pointer-events: none;
 }
 
 body.has-touch-overlay .hud-panel--portrait {
-  transform: scale(0.84);
-  transform-origin: bottom center;
+  padding: 0.28rem;
+  gap: 0.18rem;
+  border-width: 1.5px;
+  transform: none;
+}
+
+body.has-touch-overlay .hud-panel--portrait .portrait-frame {
+  width: clamp(50px, 7.2vw, 68px);
+  height: clamp(50px, 7.2vw, 68px);
+}
+
+body.has-touch-overlay .hud-panel--portrait .portrait-name {
+  font-size: 0.56rem;
+}
+
+body.has-touch-overlay .hud-panel--portrait .portrait-state {
+  font-size: 0.5rem;
+  padding: 0.04rem 0.28rem;
 }
 
 body.has-touch-overlay .hud-panel--tach {
-  transform: scale(0.84);
-  transform-origin: bottom center;
+  min-width: 158px;
+  max-width: 192px;
+  padding: 0.32rem 0.5rem 0.36rem;
+  transform: none;
+}
+
+body.has-touch-overlay .hud-panel--tach .tach-top {
+  gap: 0.5rem;
+}
+
+body.has-touch-overlay .hud-panel--tach .gear-box {
+  min-width: 32px;
+  padding: 0.1rem 0.28rem;
+}
+
+body.has-touch-overlay .hud-panel--tach .gear-value {
+  font-size: clamp(0.95rem, 1.8vw, 1.2rem);
+}
+
+body.has-touch-overlay .hud-panel--tach .speed-number {
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+}
+
+body.has-touch-overlay .hud-panel--tach .speed-unit {
+  font-size: 0.58rem;
+}
+
+body.has-touch-overlay .hud-panel--tach .rpm-leds {
+  margin-top: 0.28rem;
+  height: 8px;
+  gap: 2px;
+}
+
+body.has-touch-overlay .hud-panel--tach .fuel-meter,
+body.has-touch-overlay .hud-panel--tach .nitro-meter {
+  margin-top: 0.26rem;
+  gap: 0.12rem;
+}
+
+body.has-touch-overlay .hud-panel--tach .fuel-segments {
+  height: 7px;
+}
+
+body.has-touch-overlay .hud-panel--tach .nitro-segments {
+  height: 7px;
+}
+
+body.has-touch-overlay .hud-panel--tach .nitro-key-chip {
+  display: none;
 }
 
 body.has-touch-overlay .hud-panel--progress {
   display: none;
+}
+
+body.has-touch-overlay .hud-panel--score {
+  padding: 0.28rem 0.55rem;
+  gap: 0.5rem;
+}
+
+body.has-touch-overlay .hud-panel--timer {
+  min-width: 82px;
+  padding: 0.22rem 0.72rem 0.26rem;
+}
+
+body.has-touch-overlay .timer-number {
+  font-size: clamp(1.2rem, 2.3vw, 1.7rem);
+}
+
+body.has-touch-overlay .mute-btn {
+  padding: 0.32rem 0.58rem;
+  font-size: 0.68rem;
+  gap: 0.3rem;
+}
+
+@media (max-height: 500px) {
+  body.has-touch-overlay .hud-bottom-row {
+    top: 3.1rem;
+  }
+
+  .touch-controls-overlay {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .touch-zone {
+    gap: 0.38rem;
+  }
+
+  .touch-btn--steer {
+    width: 60px;
+    height: 60px;
+  }
+
+  .touch-btn--nitro {
+    width: 70px;
+    height: 40px;
+  }
+
+  .touch-btn--taunt {
+    width: 56px;
+    height: 40px;
+  }
+
+  .touch-btn--brake {
+    width: 62px;
+    height: 62px;
+  }
+
+  .touch-btn--accel {
+    width: 74px;
+    height: 74px;
+  }
 }
 
 /* ==========================================================================
