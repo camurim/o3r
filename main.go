@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -26,7 +27,78 @@ const (
 	healthCheckTimeout     = 15 * time.Second
 	healthCheckInterval    = 250 * time.Millisecond
 	healthCheckSettleDelay = 200 * time.Millisecond
+
+	// Quando o Edge/Chrome no Windows repassa a janela a outro processo e encerra o
+	// processo lançador em < 4s, o servidor permanece ativo acompanhando o heartbeat.
+	handoffInitialConnectTimeout = 30 * time.Second
+	handoffIdleTimeout           = 7 * time.Second
 )
+
+// clientSession rastreia atividade da janela do jogo (/__o3r_ping e /__o3r_bye)
+// para evitar que o servidor HTTP encerre prematuramente quando o Edge no Windows
+// delega a janela para um processo em segundo plano e retorna exit code 0.
+type clientSession struct {
+	connected    atomic.Bool
+	closedByPage atomic.Bool
+	lastSeenNano atomic.Int64
+	byeCh        chan struct{}
+}
+
+func newClientSession() *clientSession {
+	return &clientSession{
+		byeCh: make(chan struct{}),
+	}
+}
+
+func (s *clientSession) MarkActivity() {
+	s.connected.Store(true)
+	s.lastSeenNano.Store(time.Now().UnixNano())
+}
+
+func (s *clientSession) MarkBye() {
+	if s.closedByPage.CompareAndSwap(false, true) {
+		close(s.byeCh)
+	}
+}
+
+func (s *clientSession) WaitUntilClosed(ctx context.Context, connectTimeout, idleTimeout time.Duration) {
+	if connectTimeout <= 0 {
+		connectTimeout = handoffInitialConnectTimeout
+	}
+	if idleTimeout <= 0 {
+		idleTimeout = handoffIdleTimeout
+	}
+
+	start := time.Now()
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.byeCh:
+			// Pequena pausa para evitar encerrar durante um reload rápido (F5)
+			select {
+			case <-time.After(350 * time.Millisecond):
+				return
+			case <-ctx.Done():
+				return
+			}
+		case <-ticker.C:
+			if !s.connected.Load() {
+				if time.Since(start) >= connectTimeout {
+					return
+				}
+				continue
+			}
+			lastSeen := time.Unix(0, s.lastSeenNano.Load())
+			if time.Since(lastSeen) >= idleTimeout {
+				return
+			}
+		}
+	}
+}
 
 func listenWithFallback(startPort, maxAttempts int) (net.Listener, int, error) {
 	if startPort < 0 || startPort > 65535 {
@@ -64,10 +136,36 @@ func listenWithFallback(startPort, maxAttempts int) (net.Listener, int, error) {
 	return nil, 0, fmt.Errorf("nenhuma porta disponível a partir de %d (%d tentativas): %w", startPort, maxAttempts, lastErr)
 }
 
-func newAppHandler(distFS fs.FS) http.Handler {
+func newAppHandler(distFS fs.FS, session ...*clientSession) http.Handler {
+	var activeSession *clientSession
+	if len(session) > 0 {
+		activeSession = session[0]
+	}
+
 	mux := http.NewServeMux()
+	mux.HandleFunc("/__o3r_ping", func(w http.ResponseWriter, r *http.Request) {
+		if activeSession != nil {
+			activeSession.MarkActivity()
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("/__o3r_bye", func(w http.ResponseWriter, r *http.Request) {
+		if activeSession != nil {
+			activeSession.MarkBye()
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	fileServer := http.FileServer(http.FS(distFS))
-	mux.Handle("/", fileServer)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// Ignora o health-check interno (Header X-O3R-Healthcheck) para não contar como cliente
+		if activeSession != nil && r.Header.Get("X-O3R-Healthcheck") == "" {
+			activeSession.MarkActivity()
+		}
+		fileServer.ServeHTTP(w, r)
+	})
 	return mux
 }
 
@@ -101,6 +199,7 @@ func waitForServerReady(
 		if err != nil {
 			return err
 		}
+		req.Header.Set("X-O3R-Healthcheck", "1")
 		resp, err := client.Do(req)
 		if err != nil {
 			return err
@@ -113,6 +212,7 @@ func waitForServerReady(
 			if err != nil {
 				return err
 			}
+			reqGet.Header.Set("X-O3R-Healthcheck", "1")
 			respGet, err := client.Do(reqGet)
 			if err != nil {
 				return err
@@ -140,7 +240,6 @@ func waitForServerReady(
 
 	for {
 		if err := checkOnce(deadlineCtx); err == nil {
-			// Pequena margem de segurança após a primeira resposta positiva
 			if settleDelay > 0 {
 				select {
 				case <-time.After(settleDelay):
@@ -212,7 +311,8 @@ func main() {
 	}
 
 	localURL := fmt.Sprintf("http://127.0.0.1:%d", port)
-	srv := &http.Server{Handler: newAppHandler(distFS)}
+	session := newClientSession()
+	srv := &http.Server{Handler: newAppHandler(distFS, session)}
 
 	appCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
@@ -258,7 +358,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := runDesktopWindow(appCtx, localURL, *debugFlag); err != nil {
+	if err := runDesktopWindow(appCtx, localURL, *debugFlag, session); err != nil {
 		log.Printf("Aviso: %v", err)
 		fmt.Printf("Servidor continua ativo. Acesse manualmente: %s (Pressione Ctrl+C para encerrar)\n", localURL)
 		<-appCtx.Done()

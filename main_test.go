@@ -89,3 +89,48 @@ func TestWaitForServerReadyTimeout(t *testing.T) {
 		t.Fatalf("esperava erro de timeout para porta fechada %s", unusedURL)
 	}
 }
+
+func TestClientSessionHeartbeatAndBye(t *testing.T) {
+	distFS, err := fs.Sub(embeddedDist, "dist")
+	if err != nil {
+		t.Fatalf("erro ao acessar dist embutido: %v", err)
+	}
+
+	session := newClientSession()
+	handler := newAppHandler(distFS, session)
+
+	// Health-check interno não deve marcar cliente ativo
+	hcReq := httptest.NewRequest(http.MethodHead, "/", nil)
+	hcReq.Header.Set("X-O3R-Healthcheck", "1")
+	handler.ServeHTTP(httptest.NewRecorder(), hcReq)
+	if session.connected.Load() {
+		t.Fatalf("health-check interno não deveria marcar sessão como conectada")
+	}
+
+	// Ping real da janela marca cliente conectado
+	pingReq := httptest.NewRequest(http.MethodGet, "/__o3r_ping", nil)
+	pingRec := httptest.NewRecorder()
+	handler.ServeHTTP(pingRec, pingReq)
+	if pingRec.Code != http.StatusNoContent {
+		t.Fatalf("esperava 204 em /__o3r_ping, obteve %d", pingRec.Code)
+	}
+	if !session.connected.Load() {
+		t.Fatalf("esperava sessão conectada após /__o3r_ping")
+	}
+
+	// /__o3r_bye deve encerrar WaitUntilClosed rapidamente
+	done := make(chan struct{})
+	go func() {
+		session.WaitUntilClosed(context.Background(), 5*time.Second, 5*time.Second)
+		close(done)
+	}()
+
+	byeReq := httptest.NewRequest(http.MethodPost, "/__o3r_bye", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), byeReq)
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("WaitUntilClosed não encerrou após /__o3r_bye")
+	}
+}

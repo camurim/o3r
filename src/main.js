@@ -75,6 +75,28 @@ async function bootstrap() {
 
   const ctx = canvas.getContext('2d');
 
+  // Heartbeat leve para o launcher desktop Go (evita encerramento prematuro quando
+  // o Edge no Windows delega a janela para um processo em segundo plano na 1ª execução)
+  const isLocalDesktopHost =
+    window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+  let heartbeatTimerId = null;
+  const sendDesktopBye = () => {
+    if (!isLocalDesktopHost) return;
+    try {
+      navigator.sendBeacon?.('./__o3r_bye');
+    } catch {
+      // Ignora em ambientes sem suporte a sendBeacon
+    }
+  };
+  if (isLocalDesktopHost) {
+    const sendDesktopPing = () => {
+      void fetch('./__o3r_ping', { method: 'GET', cache: 'no-store' }).catch(() => {});
+    };
+    sendDesktopPing();
+    heartbeatTimerId = window.setInterval(sendDesktopPing, 2000);
+    window.addEventListener('pagehide', sendDesktopBye);
+  }
+
   // Remove dicas de atalhos exclusivos de debug na versão release
   if (!IS_DEBUG_BUILD) {
     document.querySelectorAll('[data-debug-only]').forEach((el) => el.remove());
@@ -766,6 +788,10 @@ async function bootstrap() {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       document.removeEventListener('fullscreenchange', syncFullscreenButton);
+      if (heartbeatTimerId !== null) {
+        window.clearInterval(heartbeatTimerId);
+      }
+      window.removeEventListener('pagehide', sendDesktopBye);
       if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
         try {
           navigator.keyboard.unlock();
