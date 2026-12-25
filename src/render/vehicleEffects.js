@@ -3,6 +3,7 @@ import { getTurbineOffsets, getWheelOffsets } from '../config/sprites.js';
 import { PALETTE } from '../config/theme.js';
 
 const TREAD_SCROLL_SPEED = 9.5; // Ciclos de ranhura por segundo em velocidade máxima
+const WHEEL_SPIN_SPEED = 22.0; // Velocidade angular (rad/s) dos aros laterais expostos
 const MAX_TIRE_PARTICLES = 64;
 const MAX_HOVER_PARTICLES = 72;
 
@@ -12,6 +13,7 @@ const MAX_HOVER_PARTICLES = 72;
 export function createVehicleEffectsState() {
   return {
     wheelScrollOffset: 0,
+    wheelSpinAngle: 0,
     tireParticles: [],
     hoverParticles: [],
     tireEmitCarry: 0,
@@ -25,6 +27,7 @@ export function createVehicleEffectsState() {
 export function resetVehicleEffectsState(state) {
   if (!state) return;
   state.wheelScrollOffset = 0;
+  state.wheelSpinAngle = 0;
   state.tireParticles.length = 0;
   state.hoverParticles.length = 0;
   state.tireEmitCarry = 0;
@@ -124,6 +127,7 @@ export function renderWheeledEffects(ctx, state, params) {
     if (state && player) {
       const wheels = getWheelOffsets(characterId, turnState);
       state.wheelScrollOffset = (state.wheelScrollOffset + speedPct * dt * TREAD_SCROLL_SPEED) % 1;
+      state.wheelSpinAngle = (state.wheelSpinAngle + speedPct * dt * WHEEL_SPIN_SPEED) % (Math.PI * 2);
       updateAndDrawTireParticles(ctx, state, dt, player, wheels, destX, destY, destW, destH, groundY);
     }
     return;
@@ -132,6 +136,7 @@ export function renderWheeledEffects(ctx, state, params) {
   if (phase === 'over' && !isRival && state && speedPct > 0.005) {
     const wheels = getWheelOffsets(characterId, turnState);
     drawTireTreadScroll(ctx, state.wheelScrollOffset, wheels, destX, destY, destW, destH, speedPct);
+    drawWheelRimSpin(ctx, state.wheelSpinAngle, wheels, destX, destY, destW, destH, speedPct);
   }
 }
 
@@ -192,13 +197,84 @@ function drawTireTreadScroll(ctx, scrollOffset, wheels, destX, destY, destW, des
   }
 }
 
+/**
+ * Renderiza efeito de rotação dos raios/calotas nos aros laterais expostos
+ * (ex: rodas dianteiras e traseiras de veículos monoposto/open-wheel em curvas).
+ */
+function drawWheelRimSpin(ctx, spinAngle, wheels, destX, destY, destW, destH, speedPct) {
+  const spokes = 5;
+  const motionAlpha = Math.min(1, 0.28 + speedPct * 0.62);
+
+  for (let i = 0; i < wheels.length; i++) {
+    const rim = wheels[i].rim;
+    if (!rim) continue;
+
+    const cx = destX + rim.cx * destW;
+    const cy = destY + rim.cy * destH;
+    const rx = rim.rx * destW;
+    const ry = rim.ry * destH;
+    if (rx < 2 || ry < 2) continue;
+
+    const dir = rim.dir ?? 1;
+    const angle = spinAngle * dir;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (rim.tilt) ctx.rotate(rim.tilt);
+
+    // Recorte elíptico respeitando a perspectiva da roda
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Suaviza levemente os raios estáticos da arte em alta velocidade (motion blur)
+    ctx.fillStyle = `rgba(180, 190, 205, ${(0.22 * motionAlpha).toFixed(3)})`;
+    ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
+
+    // Projeta raios rotativos em espaço unitário escalado pela elipse (rx, ry)
+    ctx.scale(rx, ry);
+    ctx.lineCap = 'round';
+
+    for (let s = 0; s < spokes; s++) {
+      const a = angle + (s * Math.PI * 2) / spokes;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+
+      // Sombra do raio girando
+      ctx.strokeStyle = `rgba(15, 18, 28, ${(0.55 * motionAlpha).toFixed(3)})`;
+      ctx.lineWidth = 0.22;
+      ctx.beginPath();
+      ctx.moveTo(cos * 0.18, sin * 0.18);
+      ctx.lineTo(cos * 0.92, sin * 0.92);
+      ctx.stroke();
+
+      // Brilho metálico na borda do raio
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.38 * motionAlpha).toFixed(3)})`;
+      ctx.lineWidth = 0.1;
+      ctx.beginPath();
+      ctx.moveTo(cos * 0.22, sin * 0.22);
+      ctx.lineTo(cos * 0.88, sin * 0.88);
+      ctx.stroke();
+    }
+
+    // Cubo central metálico
+    ctx.fillStyle = `rgba(220, 228, 240, ${(0.5 * motionAlpha).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function updateAndDrawTireParticles(ctx, state, dt, player, wheels, destX, destY, destW, destH, groundY) {
   const speedPct = player.speedPercent;
   const revPct = player.revLevel || 0;
   const isRevving = revPct > 0.15 && speedPct < 0.02;
   const isTurning = player.turnState !== 'straight';
+  const particleWheels = wheels.filter((w) => w.emitParticles !== false);
 
-  if ((speedPct > 0.08 || isRevving) && wheels.length > 0) {
+  if ((speedPct > 0.08 || isRevving) && particleWheels.length > 0) {
     let emitRate = isRevving ? revPct * 26 : speedPct * 22;
     if (isTurning) emitRate *= 1.85;
     if (player.isOffRoad) emitRate *= 2.4;
@@ -214,7 +290,7 @@ function updateAndDrawTireParticles(ctx, state, dt, player, wheels, destX, destY
         state.tireParticles.shift();
       }
 
-      const wheel = wheels[n % wheels.length];
+      const wheel = particleWheels[n % particleWheels.length];
       const baseX = destX + (wheel.x + wheel.w * 0.5) * destW + (Math.random() - 0.5) * (wheel.w * destW * 0.7);
       const baseY = Math.min(groundY - 2, destY + (wheel.y + wheel.h) * destH);
       const turnDrift = isRevving ? 0 : -player.tiltAngle * (45 + speedPct * 70);

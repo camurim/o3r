@@ -77,12 +77,40 @@ export const WHEEL_OFFSETS = Object.freeze({
       Object.freeze({ x: 0.778, y: 0.792, w: 0.100, h: 0.098 }), // Pneu traseiro direito
     ]),
     left: Object.freeze([
-      Object.freeze({ x: 0.210, y: 0.795, w: 0.080, h: 0.098 }), // Pneu traseiro esquerdo (banda de rodagem)
+      Object.freeze({
+        x: 0.080,
+        y: 0.610,
+        w: 0.055,
+        h: 0.165,
+        emitParticles: false,
+        rim: Object.freeze({ cx: 0.088, cy: 0.695, rx: 0.022, ry: 0.068, tilt: -0.06, dir: -1 }),
+      }), // Pneu dianteiro esquerdo (exposto na curva)
+      Object.freeze({
+        x: 0.210,
+        y: 0.795,
+        w: 0.080,
+        h: 0.098,
+        rim: Object.freeze({ cx: 0.198, cy: 0.785, rx: 0.028, ry: 0.082, tilt: -0.08, dir: -1 }),
+      }), // Pneu traseiro esquerdo (banda + aro giratório)
       Object.freeze({ x: 0.805, y: 0.790, w: 0.108, h: 0.084 }), // Pneu traseiro direito
     ]),
     right: Object.freeze([
+      Object.freeze({
+        x: 0.865,
+        y: 0.610,
+        w: 0.055,
+        h: 0.165,
+        emitParticles: false,
+        rim: Object.freeze({ cx: 0.912, cy: 0.695, rx: 0.022, ry: 0.068, tilt: 0.06, dir: 1 }),
+      }), // Pneu dianteiro direito (exposto na curva)
       Object.freeze({ x: 0.086, y: 0.790, w: 0.108, h: 0.084 }), // Pneu traseiro esquerdo
-      Object.freeze({ x: 0.710, y: 0.795, w: 0.080, h: 0.098 }), // Pneu traseiro direito (banda de rodagem)
+      Object.freeze({
+        x: 0.710,
+        y: 0.795,
+        w: 0.080,
+        h: 0.098,
+        rim: Object.freeze({ cx: 0.802, cy: 0.785, rx: 0.028, ry: 0.082, tilt: 0.08, dir: 1 }),
+      }), // Pneu traseiro direito (banda + aro giratório)
     ]),
   }),
   mumu_roncador: Object.freeze({
@@ -91,12 +119,40 @@ export const WHEEL_OFFSETS = Object.freeze({
       Object.freeze({ x: 0.784, y: 0.822, w: 0.104, h: 0.084 }), // Pneu traseiro direito (Versa)
     ]),
     left: Object.freeze([
-      Object.freeze({ x: 0.192, y: 0.822, w: 0.084, h: 0.085 }), // Pneu traseiro esquerdo (banda de rodagem)
+      Object.freeze({
+        x: 0.075,
+        y: 0.625,
+        w: 0.058,
+        h: 0.160,
+        emitParticles: false,
+        rim: Object.freeze({ cx: 0.090, cy: 0.705, rx: 0.024, ry: 0.066, tilt: -0.08, dir: -1 }),
+      }), // Pneu dianteiro esquerdo (exposto na curva)
+      Object.freeze({
+        x: 0.192,
+        y: 0.822,
+        w: 0.084,
+        h: 0.085,
+        rim: Object.freeze({ cx: 0.210, cy: 0.775, rx: 0.026, ry: 0.078, tilt: -0.10, dir: -1 }),
+      }), // Pneu traseiro esquerdo (banda + aro giratório)
       Object.freeze({ x: 0.786, y: 0.818, w: 0.108, h: 0.068 }), // Pneu traseiro direito
     ]),
     right: Object.freeze([
-      Object.freeze({ x: 0.196, y: 0.822, w: 0.084, h: 0.085 }), // Pneu traseiro esquerdo (banda de rodagem)
-      Object.freeze({ x: 0.790, y: 0.818, w: 0.108, h: 0.068 }), // Pneu traseiro direito
+      Object.freeze({
+        x: 0.867,
+        y: 0.625,
+        w: 0.058,
+        h: 0.160,
+        emitParticles: false,
+        rim: Object.freeze({ cx: 0.910, cy: 0.705, rx: 0.024, ry: 0.066, tilt: 0.08, dir: 1 }),
+      }), // Pneu dianteiro direito (exposto na curva)
+      Object.freeze({ x: 0.106, y: 0.818, w: 0.108, h: 0.068 }), // Pneu traseiro esquerdo
+      Object.freeze({
+        x: 0.724,
+        y: 0.822,
+        w: 0.084,
+        h: 0.085,
+        rim: Object.freeze({ cx: 0.790, cy: 0.775, rx: 0.026, ry: 0.078, tilt: 0.10, dir: 1 }),
+      }), // Pneu traseiro direito (banda + aro giratório)
     ]),
   }),
   momo_rocha: Object.freeze({
@@ -105,12 +161,40 @@ export const WHEEL_OFFSETS = Object.freeze({
       Object.freeze({ x: 0.784, y: 0.818, w: 0.104, h: 0.088 }), // Pneu traseiro direito (Momóvel)
     ]),
     left: Object.freeze([
-      Object.freeze({ x: 0.194, y: 0.820, w: 0.082, h: 0.088 }), // Pneu traseiro esquerdo (banda de rodagem)
+      Object.freeze({
+        x: 0.088,
+        y: 0.625,
+        w: 0.055,
+        h: 0.155,
+        emitParticles: false,
+        rim: Object.freeze({ cx: 0.106, cy: 0.700, rx: 0.022, ry: 0.064, tilt: -0.08, dir: -1 }),
+      }), // Pneu dianteiro esquerdo (exposto na curva)
+      Object.freeze({
+        x: 0.194,
+        y: 0.820,
+        w: 0.082,
+        h: 0.088,
+        rim: Object.freeze({ cx: 0.214, cy: 0.778, rx: 0.026, ry: 0.078, tilt: -0.10, dir: -1 }),
+      }), // Pneu traseiro esquerdo (banda + aro giratório)
       Object.freeze({ x: 0.786, y: 0.815, w: 0.108, h: 0.072 }), // Pneu traseiro direito
     ]),
     right: Object.freeze([
+      Object.freeze({
+        x: 0.857,
+        y: 0.625,
+        w: 0.055,
+        h: 0.155,
+        emitParticles: false,
+        rim: Object.freeze({ cx: 0.894, cy: 0.700, rx: 0.022, ry: 0.064, tilt: 0.08, dir: 1 }),
+      }), // Pneu dianteiro direito (exposto na curva)
       Object.freeze({ x: 0.104, y: 0.815, w: 0.110, h: 0.072 }), // Pneu traseiro esquerdo
-      Object.freeze({ x: 0.722, y: 0.820, w: 0.082, h: 0.088 }), // Pneu traseiro direito (banda de rodagem)
+      Object.freeze({
+        x: 0.722,
+        y: 0.820,
+        w: 0.082,
+        h: 0.088,
+        rim: Object.freeze({ cx: 0.786, cy: 0.778, rx: 0.026, ry: 0.078, tilt: 0.10, dir: 1 }),
+      }), // Pneu traseiro direito (banda + aro giratório)
     ]),
   }),
 });
