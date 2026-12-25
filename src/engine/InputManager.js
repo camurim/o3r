@@ -203,14 +203,10 @@ export class InputManager {
       this._playerKeyLookup.push(map);
     }
 
-    // No modo 2P, KeyP é reservada para a provocação do P2 (ESC permanece como Pausa global)
-    const baseGlobal = { ...GLOBAL_BASE_KEYS };
-    if (this.playerCount > 1) {
-      delete baseGlobal.KeyP;
-    }
+    // KeyP e Escape permanecem como Pausa universal em 1P e 2P
     this._globalKeyLookup = IS_DEBUG_BUILD
-      ? { ...baseGlobal, ...GLOBAL_DEBUG_KEYS }
-      : baseGlobal;
+      ? { ...GLOBAL_BASE_KEYS, ...GLOBAL_DEBUG_KEYS }
+      : { ...GLOBAL_BASE_KEYS };
   }
 
   _onKeyDown(event) {

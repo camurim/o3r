@@ -85,6 +85,19 @@ async function bootstrap() {
   const syncFullscreenButton = () => {
     const isFs = Boolean(document.fullscreenElement);
     document.body.classList.toggle('is-fullscreen', isFs);
+    if (isFs) {
+      // Impede que um toque rápido em ESC saia do fullscreen em Chromium/Edge
+      // (o navegador exige segurar ESC por ~1-2s para sair, liberando ESC para Pausa)
+      if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+        void navigator.keyboard.lock(['Escape']).catch(() => {});
+      }
+    } else if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+      try {
+        navigator.keyboard.unlock();
+      } catch {
+        // Ignora caso não haja lock ativo
+      }
+    }
     if (fullscreenBtn instanceof HTMLButtonElement) {
       fullscreenBtn.textContent = isFs ? '✕ Sair Tela Cheia' : '⛶ Tela Cheia';
       fullscreenBtn.setAttribute('aria-pressed', String(isFs));
@@ -753,6 +766,13 @@ async function bootstrap() {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       document.removeEventListener('fullscreenchange', syncFullscreenButton);
+      if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+        try {
+          navigator.keyboard.unlock();
+        } catch {
+          // Ignora
+        }
+      }
       delete window.testReaction;
       loop.stop();
       input.detach();

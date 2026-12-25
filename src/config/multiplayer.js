@@ -39,7 +39,7 @@ export const PLAYER_CONTROLS = Object.freeze({
     left: Object.freeze(['ArrowLeft']),
     right: Object.freeze(['ArrowRight']),
     nitro: Object.freeze(['ShiftRight', 'Enter', 'KeyM']),
-    taunt: Object.freeze(['KeyL', 'KeyP']),
+    taunt: Object.freeze(['KeyL']),
   }),
 });
 
