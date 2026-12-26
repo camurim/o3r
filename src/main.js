@@ -134,13 +134,28 @@ async function bootstrap() {
     }
   };
 
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  const onFullscreenKeyDown = (event) => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.code !== 'KeyF') return;
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    event.preventDefault();
+    toggleFullscreen();
+  };
+
+  window.addEventListener('keydown', onFullscreenKeyDown);
+
   if (fullscreenBtn instanceof HTMLButtonElement) {
     fullscreenBtn.addEventListener('click', () => {
-      if (!document.fullscreenElement) {
-        void document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        void document.exitFullscreen?.().catch(() => {});
-      }
+      toggleFullscreen();
       fullscreenBtn.blur();
     });
     document.addEventListener('fullscreenchange', syncFullscreenButton);
@@ -1380,6 +1395,7 @@ async function bootstrap() {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       document.removeEventListener('fullscreenchange', syncFullscreenButton);
+      window.removeEventListener('keydown', onFullscreenKeyDown);
       window.removeEventListener('resize', syncPortraitWarning);
       window.removeEventListener('orientationchange', syncPortraitWarning);
       if (heartbeatTimerId !== null) {
