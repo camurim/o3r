@@ -202,8 +202,17 @@ export class CharacterSelectController {
     if (this.cabinetFrame) this.cabinetFrame.classList.add('is-select-screen');
   }
 
+  _isSplitScreenHidden() {
+    if (typeof window === 'undefined') return false;
+    if (document.body.classList.contains('is-native-android')) return true;
+    return (
+      window.innerWidth <= 720 ||
+      (window.matchMedia('(pointer: coarse)').matches && window.innerHeight <= 540)
+    );
+  }
+
   setPlayerCount(count, { silent = false } = {}) {
-    const next = count === 2 ? 2 : 1;
+    const next = !this._isSplitScreenHidden() && count === 2 ? 2 : 1;
     this.playerCount = next;
     this.readyStates = [false, false];
     this._activeMouseSlot = 0;

@@ -3063,6 +3063,10 @@ kbd {
 }
 
 @media (max-width: 720px) {
+  .player-count-selector {
+    display: none;
+  }
+
   .hud-overlay {
     padding: 0.5rem;
   }
@@ -3511,7 +3515,8 @@ body.has-touch-overlay .mute-btn {
 
 body.is-native-android .arcade-header,
 body.is-native-android .controls-bar,
-body.is-touch-device .controls-bar {
+body.is-touch-device .controls-bar,
+body.is-native-android .player-count-selector {
   display: none;
 }
 
@@ -3575,10 +3580,10 @@ body.is-native-android .cabinet-frame {
   .select-header {
     width: 100%;
     flex-direction: row;
-    justify-content: space-between;
+    justify-content: center;
     align-items: center;
     gap: 0.5rem;
-    text-align: left;
+    text-align: center;
   }
 
   .select-title {
@@ -3587,15 +3592,7 @@ body.is-native-android .cabinet-frame {
   }
 
   .player-count-selector {
-    margin-top: 0;
-    padding: 0.14rem;
-    gap: 0.25rem;
-  }
-
-  .player-count-btn {
-    padding: 0.16rem 0.55rem;
-    font-size: 0.62rem;
-    letter-spacing: 0.06em;
+    display: none;
   }
 
   .mode-selector {
