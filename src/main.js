@@ -362,7 +362,7 @@ async function bootstrap() {
     }
   }
 
-  function setPaused(paused) {
+  function setPaused(paused, { fromRemote = false, pausedBy = '' } = {}) {
     const canPause = gameState.screen === 'RACING' || gameState.screen === 'COUNTDOWN';
     const next = Boolean(paused) && canPause;
     if (gameState.isPaused === next) return;
@@ -375,10 +375,18 @@ async function bootstrap() {
         : '';
     const ctxText = `${roundPrefix}${(track?.name || '').toUpperCase()} • ${activeChar.name.toUpperCase()}`;
 
-    hud.setPaused(next, ctxText);
+    hud.setPaused(next, ctxText, { remotePausedBy: fromRemote && next ? pausedBy : '' });
     syncTouchOverlayState();
     input.clearJustPressed();
     sound.playClick();
+
+    if (!fromRemote && lanState.role && lanSession.isOpen()) {
+      lanSession.send({
+        type: 'lan_pause',
+        paused: next,
+        pausedBy: lanState.role === 'host' ? 'P1 (HOST)' : 'P2 (CLIENT)',
+      });
+    }
   }
 
   function togglePause() {
@@ -804,6 +812,11 @@ async function bootstrap() {
           if (msg.tauntTriggered) {
             lanState.remoteInput.tauntTriggered = true;
           }
+        } else if (msg.type === 'lan_pause') {
+          setPaused(Boolean(msg.paused), {
+            fromRemote: true,
+            pausedBy: msg.pausedBy || 'P2 (CLIENT)',
+          });
         } else if (msg.type === 'error') {
           lanLobby.showChooseView(msg.message || 'Erro ao criar sala LAN.', 'error');
           lanState.role = null;
@@ -878,6 +891,11 @@ async function bootstrap() {
             hud.lockModalInteraction(260);
             hud.hideCountdown();
             hud.applyMultiplayerSummary(players, msg.standings || []);
+          } else if (msg.type === 'lan_pause') {
+            setPaused(Boolean(msg.paused), {
+              fromRemote: true,
+              pausedBy: msg.pausedBy || 'P1 (HOST)',
+            });
           } else if (msg.type === 'peer_left') {
             disconnectLanAndReturnToLobby('O Host encerrou a sala LAN.');
           } else if (msg.type === 'error') {
@@ -1069,6 +1087,9 @@ async function bootstrap() {
         if (gameState.screen === 'COUNTDOWN' || gameState.screen === 'RACING') {
           if (globalInput.pauseTriggered) {
             togglePause();
+            return;
+          }
+          if (gameState.isPaused) {
             return;
           }
           if (countdown.goFadeTimer > 0) {

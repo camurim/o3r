@@ -54,6 +54,8 @@ export class HudController {
       backEditorBtn: document.getElementById('hud-back-editor-btn'),
       changePilotBtn: document.getElementById('hud-change-pilot-btn'),
       pauseOverlay: document.getElementById('hud-pause-overlay'),
+      pauseBadge: document.querySelector('#hud-pause-overlay .pause-badge'),
+      pauseTitle: document.querySelector('#hud-pause-overlay .pause-title'),
       pauseContext: document.getElementById('hud-pause-context'),
       resumeBtn: document.getElementById('hud-resume-btn'),
       pauseRestartBtn: document.getElementById('hud-pause-restart-btn'),
@@ -167,15 +169,23 @@ export class HudController {
     this._modalLockedUntil = performance.now() + ms;
   }
 
-  setPaused(isPaused, contextText = '') {
+  setPaused(isPaused, contextText = '', { remotePausedBy = '' } = {}) {
     if (isPaused) {
       this.lockModalInteraction(240);
     }
     if (this.el.pauseOverlay) {
       this.el.pauseOverlay.hidden = !isPaused;
     }
-    if (isPaused && this.el.pauseContext && contextText) {
-      this.el.pauseContext.textContent = contextText;
+    if (this.el.pauseBadge) {
+      this.el.pauseBadge.textContent = remotePausedBy ? 'CORRIDA PAUSADA NA LAN' : 'JOGO PAUSADO';
+    }
+    if (this.el.pauseTitle) {
+      this.el.pauseTitle.textContent = remotePausedBy ? `PAUSADO POR ${remotePausedBy}` : 'PAUSA';
+    }
+    if (isPaused && this.el.pauseContext) {
+      this.el.pauseContext.textContent = remotePausedBy
+        ? `Aguardando ${remotePausedBy} retomar (ou clique em Continuar)...`
+        : contextText || this.el.pauseContext.textContent;
     }
     if (this.el.status && isPaused) {
       this._cache.status = 'PAUSED';
