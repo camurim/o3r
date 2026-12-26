@@ -19,6 +19,7 @@ import { GameLoop } from './engine/GameLoop.js';
 import { GamepadManager } from './engine/GamepadManager.js';
 import { InputManager } from './engine/InputManager.js';
 import { LanSession } from './engine/LanSession.js';
+import { percentRemaining } from './engine/math.js';
 import { registerLanDeepLinkListener } from './engine/QrManager.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { renderSplitScreen } from './engine/splitScreenRenderer.js';
@@ -594,9 +595,20 @@ async function bootstrap() {
   function serializePlayerForLan(p) {
     return {
       z: p.position,
-      x: p.playerX,
+      x: p.x,
       speed: p.speed,
       steer: p.steer,
+      tiltAngle: p.tiltAngle,
+      turnState: p.turnState,
+      isBraking: p.isBraking,
+      isOffRoad: p.isOffRoad,
+      crashTimer: p.crashTimer,
+      skyOffset: p.skyOffset,
+      mountainOffset: p.mountainOffset,
+      cityOffset: p.cityOffset,
+      gear: p.gear,
+      gearRpm: p.gearRpm,
+      revLevel: p.revLevel,
       fuel: p.fuel,
       nitro: p.nitro,
       nitroActive: p.nitroActive,
@@ -607,12 +619,11 @@ async function bootstrap() {
       timeRemaining: p.timeRemaining,
       totalRaceTime: p.totalRaceTime,
       raceStarted: p.raceStarted,
-      isRaceFinished: p.isRaceFinished,
+      isFinished: p.isFinished,
       isTimeOver: p.isTimeOver,
       finishRank: p.finishRank,
-      lookingBack: p.lookingBack,
       tauntTimer: p.tauntTimer,
-      offRoad: p.offRoad,
+      tauntQuote: p.tauntQuote,
       characterId: p.characterId,
       faceState: p.faceState,
     };
@@ -621,9 +632,20 @@ async function bootstrap() {
   function applyLanSnapshotToPlayer(p, snap) {
     if (!p || !snap) return;
     p.position = snap.z ?? p.position;
-    p.playerX = snap.x ?? p.playerX;
+    p.x = snap.x ?? p.x;
     p.speed = snap.speed ?? p.speed;
     p.steer = snap.steer ?? p.steer;
+    p.tiltAngle = snap.tiltAngle ?? p.tiltAngle;
+    if (snap.turnState) p.turnState = snap.turnState;
+    p.isBraking = Boolean(snap.isBraking);
+    p.isOffRoad = Boolean(snap.isOffRoad);
+    p.crashTimer = snap.crashTimer ?? 0;
+    if (typeof snap.skyOffset === 'number') p.skyOffset = snap.skyOffset;
+    if (typeof snap.mountainOffset === 'number') p.mountainOffset = snap.mountainOffset;
+    if (typeof snap.cityOffset === 'number') p.cityOffset = snap.cityOffset;
+    if (snap.gear !== undefined) p.gear = snap.gear;
+    if (typeof snap.gearRpm === 'number') p.gearRpm = snap.gearRpm;
+    if (typeof snap.revLevel === 'number') p.revLevel = snap.revLevel;
     p.fuel = snap.fuel ?? p.fuel;
     p.nitro = snap.nitro ?? p.nitro;
     p.nitroActive = Boolean(snap.nitroActive);
@@ -634,12 +656,11 @@ async function bootstrap() {
     p.timeRemaining = snap.timeRemaining ?? p.timeRemaining;
     p.totalRaceTime = snap.totalRaceTime ?? p.totalRaceTime;
     p.raceStarted = Boolean(snap.raceStarted);
-    p.isRaceFinished = Boolean(snap.isRaceFinished);
+    p.isFinished = Boolean(snap.isFinished);
     p.isTimeOver = Boolean(snap.isTimeOver);
     p.finishRank = snap.finishRank ?? p.finishRank;
-    p.lookingBack = Boolean(snap.lookingBack);
     p.tauntTimer = snap.tauntTimer ?? 0;
-    p.offRoad = Boolean(snap.offRoad);
+    if (typeof snap.tauntQuote === 'string') p.tauntQuote = snap.tauntQuote;
     if (snap.faceState) p.faceState = snap.faceState;
   }
 
@@ -818,9 +839,18 @@ async function bootstrap() {
             if (Array.isArray(msg.rivals) && Array.isArray(track.cars)) {
               const count = Math.min(msg.rivals.length, track.cars.length);
               for (let i = 0; i < count; i++) {
-                track.cars[i].z = msg.rivals[i][0];
-                track.cars[i].offset = msg.rivals[i][1];
-                track.cars[i].speed = msg.rivals[i][2];
+                const car = track.cars[i];
+                const oldSegment = track.findSegment(car.z);
+                car.z = msg.rivals[i][0];
+                car.offset = msg.rivals[i][1];
+                car.speed = msg.rivals[i][2];
+                car.percent = percentRemaining(car.z, track.segmentLength);
+                const newSegment = track.findSegment(car.z);
+                if (oldSegment !== newSegment) {
+                  const idx = oldSegment.cars.indexOf(car);
+                  if (idx >= 0) oldSegment.cars.splice(idx, 1);
+                  newSegment.cars.push(car);
+                }
               }
             }
             countdown.mpFinishTimer = msg.mpFinishTimer ?? null;
@@ -1081,6 +1111,7 @@ async function bootstrap() {
         }
 
         countdown.elapsed += dt;
+        let countdownChanged = false;
         if (countdown.elapsed >= 3.0) {
           countdown.lastStep = 'GO';
           countdown.goFadeTimer = COUNTDOWN_GO_FADE_SECONDS;
@@ -1090,18 +1121,21 @@ async function bootstrap() {
             players[i].raceStarted = true;
           }
           gameState.screen = 'RACING';
+          countdownChanged = true;
         } else if (countdown.elapsed >= 2.0 && countdown.lastStep !== '1') {
           countdown.lastStep = '1';
           hud.setCountdown('1');
           sound.playCountdownBeep(false);
+          countdownChanged = true;
         } else if (countdown.elapsed >= 1.0 && countdown.lastStep !== '2') {
           countdown.lastStep = '2';
           hud.setCountdown('2');
           sound.playCountdownBeep(false);
+          countdownChanged = true;
         }
         if (lanState.role === 'host') {
           lanState.stateSyncAcc += dt;
-          if (lanState.stateSyncAcc >= 1 / 30) {
+          if (countdownChanged || lanState.stateSyncAcc >= 1 / 30) {
             lanState.stateSyncAcc = 0;
             sendLanRaceStateSnapshot();
           }

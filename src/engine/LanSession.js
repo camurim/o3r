@@ -82,18 +82,26 @@ export class LanSession {
 
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
+      let msg;
       try {
-        const msg = JSON.parse(event.data);
-        if (msg.type === 'room_created' && msg.hostUrl) {
-          this.hostUrl = msg.hostUrl;
-        } else if (msg.type === 'peer_joined') {
-          this.peerConnected = true;
-        } else if (msg.type === 'peer_left') {
-          this.peerConnected = false;
-        }
-        onMessage?.(msg);
+        msg = JSON.parse(event.data);
       } catch {
-        // Ignora pacotes malformados
+        // Ignora pacotes JSON malformados
+        return;
+      }
+
+      if (msg.type === 'room_created' && msg.hostUrl) {
+        this.hostUrl = msg.hostUrl;
+      } else if (msg.type === 'peer_joined') {
+        this.peerConnected = true;
+      } else if (msg.type === 'peer_left') {
+        this.peerConnected = false;
+      }
+
+      try {
+        onMessage?.(msg);
+      } catch (err) {
+        console.error('[LanSession] Erro ao processar mensagem LAN:', msg?.type, err);
       }
     };
 
