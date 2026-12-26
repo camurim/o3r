@@ -146,3 +146,10 @@ O jogo inclui suporte oficial para Android via **Capacitor** (`dev.carlosamorim.
 | `make android-uninstall` / `./scripts/uninstall-android.sh` | Remove `dev.carlosamorim.o3r` do dispositivo/emulador via `adb` |
 
 No GitHub Actions, o workflow `.github/workflows/release.yml` compila automaticamente o APK Android (assinado via secrets `ANDROID_KEYSTORE_*` ou Debug instalável como fallback) e o anexa à GitHub Release ao publicar tags `v*`.
+
+## Multiplayer em Rede Local (LAN + QR Code)
+
+O3R suporta corridas **2 Jogadores em Rede Local (Wi-Fi)** entre **Desktop (Linux/Windows/macOS), Navegador Web e Android**, com tela cheia independente para cada piloto:
+
+- **Criar Sala (Host / P1):** abra o executável desktop (ou `./o3r -server`), clique em **🌐 LAN (WI-FI)** → **CRIAR SALA LAN**. O jogo exibe o **QR Code** (`o3r://join?ip=<IP>:<PORTA>`) e o endereço IP na rede local.
+- **Entrar na Sala (Client / P2):** clique em **🌐 LAN (WI-FI)** → **📷 LER QR CODE DA SALA** (leitor nativo Google ML Kit no Android ou câmera web `jsQR` no Desktop/Navegador) ou digite o `IP:PORTA` manualmente. Também é possível apontar a câmera nativa do Android diretamente para o QR Code (Deep Link `o3r://join`).

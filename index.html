@@ -501,6 +501,9 @@
                   <button id="select-start-btn" class="select-start-btn" type="button">
                     INICIAR CORRIDA
                   </button>
+                  <button id="select-lan-btn" class="select-lan-btn" type="button">
+                    🌐 LAN (WI-FI)
+                  </button>
                   <button id="select-editor-btn" class="select-editor-btn" type="button">
                     EDITOR DE PISTAS
                   </button>
@@ -512,6 +515,104 @@
                   <span class="select-hint-sep">•</span>
                   <kbd>ENTER</kbd> ou <kbd>ESPAÇO</kbd> correr
                 </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- LAN Multiplayer (Wi-Fi + QR Code) Lobby Overlay -->
+          <section
+            id="lan-lobby-overlay"
+            class="lan-overlay"
+            hidden
+            role="dialog"
+            aria-modal="true"
+            aria-label="Multiplayer em Rede Local (LAN)"
+          >
+            <div class="lan-card">
+              <div class="lan-header">
+                <div>
+                  <span class="select-kicker">O3R // MULTIPLAYER WI-FI</span>
+                  <h2 class="lan-title">CORRIDA EM REDE LOCAL (LAN)</h2>
+                </div>
+                <button id="lan-close-btn" class="ed-btn ed-btn--ghost" type="button">✕ FECHAR</button>
+              </div>
+
+              <div id="lan-status-msg" class="lan-status" hidden aria-live="polite"></div>
+
+              <!-- Fase 1: Escolher Criar Sala (Host) ou Entrar (Client + QR Code) -->
+              <div id="lan-choose-view" class="lan-choose-grid">
+                <div class="lan-box">
+                  <h3 class="lan-box-title">CRIAR SALA (P1 / HOST)</h3>
+                  <p id="lan-host-note" class="lan-box-desc">
+                    Gera um QR Code e endereço IP na sua rede Wi-Fi para o P2 entrar no celular ou PC.
+                  </p>
+                  <button id="lan-host-btn" class="select-start-btn lan-action-btn" type="button">
+                    CRIAR SALA LAN
+                  </button>
+                </div>
+
+                <div class="lan-box">
+                  <h3 class="lan-box-title">ENTRAR NA SALA (P2 / CLIENT)</h3>
+                  <button id="lan-scan-qr-btn" class="select-lan-btn lan-action-btn" type="button">
+                    📷 LER QR CODE DA SALA
+                  </button>
+                  <div class="lan-manual-row">
+                    <input
+                      id="lan-address-input"
+                      class="ed-input lan-input"
+                      type="text"
+                      inputmode="url"
+                      placeholder="192.168.1.10:8090"
+                      aria-label="Endereço IP e porta do Host"
+                    />
+                    <button id="lan-join-btn" class="ed-btn ed-btn--cyan" type="button">
+                      CONECTAR
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Fase 2: Sala Conectada (QR Code + Seleção de Pilotos e Pista) -->
+              <div id="lan-room-view" class="lan-room-grid" hidden>
+                <div id="lan-qr-panel" class="lan-qr-panel">
+                  <canvas id="lan-qr-canvas" class="lan-qr-canvas" width="168" height="168"></canvas>
+                  <div class="lan-addr-pill" id="lan-room-addr">192.168.0.1:8090</div>
+                  <div class="lan-peer-badge" id="lan-peer-badge">AGUARDANDO P2...</div>
+                </div>
+
+                <div class="lan-room-config">
+                  <h3 id="lan-room-role-title" class="lan-box-title">SALA LAN</h3>
+
+                  <div class="lan-field">
+                    <label for="lan-p1-select">PILOTO P1 (HOST)</label>
+                    <select id="lan-p1-select" class="ed-select"></select>
+                  </div>
+
+                  <div class="lan-field">
+                    <div class="lan-field-head">
+                      <label for="lan-p2-select">PILOTO P2 (CLIENT)</label>
+                      <span id="lan-p2-ready-badge" class="lan-ready-badge">ESCOLHENDO...</span>
+                    </div>
+                    <select id="lan-p2-select" class="ed-select"></select>
+                  </div>
+
+                  <div class="lan-field">
+                    <label for="lan-track-select">PISTA DA CORRIDA</label>
+                    <select id="lan-track-select" class="ed-select"></select>
+                  </div>
+
+                  <div class="lan-room-actions">
+                    <button id="lan-start-race-btn" class="select-start-btn lan-action-btn" type="button" disabled>
+                      AGUARDANDO P2...
+                    </button>
+                    <button id="lan-client-ready-btn" class="select-lan-btn lan-action-btn" type="button" hidden>
+                      MARCAR COMO PRONTO
+                    </button>
+                    <button id="lan-leave-btn" class="ed-btn ed-btn--danger" type="button">
+                      SAIR DA SALA
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </section>

@@ -14,7 +14,7 @@ import { CHAMPIONSHIP_TRACK_ORDER, GAME_MODES } from '../world/ChampionshipManag
  * seletor de pistas (em Corrida Única) e roteiro das 5 etapas (em Campeonato).
  */
 export class CharacterSelectController {
-  constructor({ onModeChange, onSelectChange, onTrackChange, onConfirm, onOpenEditor } = {}) {
+  constructor({ onModeChange, onSelectChange, onTrackChange, onConfirm, onOpenEditor, onOpenLan } = {}) {
     this.cabinetFrame = document.getElementById('cabinet-frame');
     this.overlay = document.getElementById('character-select-screen');
     this.grid = document.getElementById('select-cards-grid');
@@ -33,6 +33,7 @@ export class CharacterSelectController {
     this.modeSelectorEl = document.querySelector('.mode-selector');
     this.selectHintEl = document.getElementById('select-hint');
     this.startBtn = document.getElementById('select-start-btn');
+    this.lanBtn = document.getElementById('select-lan-btn');
     this.editorBtn = document.getElementById('select-editor-btn');
 
     this.onModeChange = onModeChange;
@@ -40,6 +41,7 @@ export class CharacterSelectController {
     this.onTrackChange = onTrackChange;
     this.onConfirm = onConfirm;
     this.onOpenEditor = onOpenEditor;
+    this.onOpenLan = onOpenLan;
 
     this.availableCharacters = getAvailableCharacters();
     this.playerCount = 1;
@@ -78,6 +80,13 @@ export class CharacterSelectController {
       this.editorBtn.addEventListener('click', () => {
         if (this._isInteractionLocked()) return;
         this.onOpenEditor();
+      });
+    }
+
+    if (this.lanBtn && this.onOpenLan) {
+      this.lanBtn.addEventListener('click', () => {
+        if (this._isInteractionLocked()) return;
+        this.onOpenLan();
       });
     }
 

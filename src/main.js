@@ -18,6 +18,8 @@ import { AssetLoader } from './engine/AssetLoader.js';
 import { GameLoop } from './engine/GameLoop.js';
 import { GamepadManager } from './engine/GamepadManager.js';
 import { InputManager } from './engine/InputManager.js';
+import { LanSession } from './engine/LanSession.js';
+import { registerLanDeepLinkListener } from './engine/QrManager.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { renderSplitScreen } from './engine/splitScreenRenderer.js';
 import { detectTouchDevice, TouchController } from './engine/TouchController.js';
@@ -27,6 +29,7 @@ import { ReactionManager } from './render/reactionManager.js';
 import { RoadRenderer } from './render/RoadRenderer.js';
 import { CharacterSelectController } from './ui/CharacterSelectController.js';
 import { HudController } from './ui/HudController.js';
+import { LanLobbyController } from './ui/LanLobbyController.js';
 import { TrackEditorController } from './ui/TrackEditorController.js';
 import {
   CHAMPIONSHIP_QUALIFY_MAX_POS,
@@ -211,6 +214,30 @@ async function bootstrap() {
   };
 
   const input = new InputManager(gameState.playerCount, gamepads, touch);
+  const lanSession = new LanSession();
+  const lanState = {
+    role: null, // null | 'host' | 'client'
+    remoteInput: {
+      left: false,
+      right: false,
+      accelerate: false,
+      brake: false,
+      nitro: false,
+      tauntTriggered: false,
+    },
+    stateSyncAcc: 0,
+    inputSyncAcc: 0,
+    lastSentInputKey: '',
+    lastLanConfig: null,
+  };
+  const resetLanRemoteInput = () => {
+    lanState.remoteInput.left = false;
+    lanState.remoteInput.right = false;
+    lanState.remoteInput.accelerate = false;
+    lanState.remoteInput.brake = false;
+    lanState.remoteInput.nitro = false;
+    lanState.remoteInput.tauntTriggered = false;
+  };
   const trackBuilder = new TrackBuilder();
   const initialTrackConfig = TrackStorage.getById(gameState.selectedTrackId);
   let track = trackBuilder.buildTrack(initialTrackConfig, {
@@ -405,6 +432,13 @@ async function bootstrap() {
   }
 
   function restartRace() {
+    if (lanState.role === 'host' && lanSession.isOpen() && lanState.lastLanConfig) {
+      void startLanRaceAsHost(lanState.lastLanConfig);
+      return;
+    }
+    if (lanState.role === 'client') {
+      return;
+    }
     // Se foi eliminado ou concluiu o campeonato, reiniciar começa um novo campeonato da etapa 1
     if (
       gameState.gameMode === GAME_MODES.CHAMPIONSHIP &&
@@ -498,6 +532,12 @@ async function bootstrap() {
   }
 
   function openCharacterSelect() {
+    if (lanState.role) {
+      lanSession.disconnect();
+      lanState.role = null;
+      resetLanRemoteInput();
+    }
+    lanLobby?.hide();
     gameState.screen = 'SELECT';
     syncTouchOverlayState();
     gameState.editorTestTrack = null;
@@ -547,6 +587,325 @@ async function bootstrap() {
     },
   });
 
+  // =========================================================================
+  // Multiplayer em Rede Local (LAN — Host / Client com QR Code)
+  // =========================================================================
+
+  function serializePlayerForLan(p) {
+    return {
+      z: p.position,
+      x: p.playerX,
+      speed: p.speed,
+      steer: p.steer,
+      fuel: p.fuel,
+      nitro: p.nitro,
+      nitroActive: p.nitroActive,
+      lap: p.lap,
+      totalDistance: p.totalDistance,
+      racePosition: p.racePosition,
+      score: p.score,
+      timeRemaining: p.timeRemaining,
+      totalRaceTime: p.totalRaceTime,
+      raceStarted: p.raceStarted,
+      isRaceFinished: p.isRaceFinished,
+      isTimeOver: p.isTimeOver,
+      finishRank: p.finishRank,
+      lookingBack: p.lookingBack,
+      tauntTimer: p.tauntTimer,
+      offRoad: p.offRoad,
+      characterId: p.characterId,
+      faceState: p.faceState,
+    };
+  }
+
+  function applyLanSnapshotToPlayer(p, snap) {
+    if (!p || !snap) return;
+    p.position = snap.z ?? p.position;
+    p.playerX = snap.x ?? p.playerX;
+    p.speed = snap.speed ?? p.speed;
+    p.steer = snap.steer ?? p.steer;
+    p.fuel = snap.fuel ?? p.fuel;
+    p.nitro = snap.nitro ?? p.nitro;
+    p.nitroActive = Boolean(snap.nitroActive);
+    p.lap = snap.lap ?? p.lap;
+    p.totalDistance = snap.totalDistance ?? p.totalDistance;
+    p.racePosition = snap.racePosition ?? p.racePosition;
+    p.score = snap.score ?? p.score;
+    p.timeRemaining = snap.timeRemaining ?? p.timeRemaining;
+    p.totalRaceTime = snap.totalRaceTime ?? p.totalRaceTime;
+    p.raceStarted = Boolean(snap.raceStarted);
+    p.isRaceFinished = Boolean(snap.isRaceFinished);
+    p.isTimeOver = Boolean(snap.isTimeOver);
+    p.finishRank = snap.finishRank ?? p.finishRank;
+    p.lookingBack = Boolean(snap.lookingBack);
+    p.tauntTimer = snap.tauntTimer ?? 0;
+    p.offRoad = Boolean(snap.offRoad);
+    if (snap.faceState) p.faceState = snap.faceState;
+  }
+
+  function sendLanRaceStateSnapshot() {
+    if (lanState.role !== 'host' || !lanSession.isOpen()) return;
+    const rivals = (track.cars || []).map((car) => [
+      Math.round(car.z),
+      Number((car.offset || 0).toFixed(3)),
+      Math.round(car.speed || 0),
+    ]);
+    lanSession.send({
+      type: 'race_state',
+      screen: gameState.screen,
+      countdownStep: countdown.lastStep,
+      mpFinishTimer: countdown.mpFinishTimer,
+      players: players.map(serializePlayerForLan),
+      rivals,
+    });
+  }
+
+  async function startLanRaceAsHost(config) {
+    lanState.lastLanConfig = { ...config };
+    resetLanRemoteInput();
+    lanState.stateSyncAcc = 0;
+
+    const trackConfig = TrackStorage.getById(config.trackId);
+    gameState.editorTestTrack = null;
+    gameState.gameMode = GAME_MODES.SINGLE_RACE;
+    gameState.playerCount = 2;
+    gameState.selectedCharacterIds = [config.p1CharId, config.p2CharId];
+    gameState.selectedCharacterId = config.p1CharId;
+    gameState.selectedTrackId = trackConfig.id;
+
+    hud.setEditorTestMode(false);
+    hud.setSplitScreenMode(false);
+
+    await selectCharacter(config.p1CharId, { showSelectExpression: false, playerIndex: 0 });
+    await selectCharacter(config.p2CharId, { showSelectExpression: false, playerIndex: 1 });
+
+    lanLobby.hide();
+    characterSelect.hide();
+    trackEditor.hide();
+    startCountdown(trackConfig);
+    // No modo LAN, cada tela controla apenas seu próprio jogador (P1 local no Host)
+    input.setPlayerCount(1);
+
+    lanSession.send({
+      type: 'race_start',
+      trackId: trackConfig.id,
+      trackJson: trackConfig.isCustom ? trackConfig : null,
+      p1CharId: config.p1CharId,
+      p2CharId: config.p2CharId,
+    });
+    sendLanRaceStateSnapshot();
+  }
+
+  async function startLanRaceAsClient(msg) {
+    resetLanRemoteInput();
+    lanState.inputSyncAcc = 0;
+    lanState.lastSentInputKey = '';
+
+    const trackConfig = msg.trackJson || TrackStorage.getById(msg.trackId);
+    gameState.editorTestTrack = null;
+    gameState.gameMode = GAME_MODES.SINGLE_RACE;
+    gameState.playerCount = 2;
+    gameState.selectedCharacterIds = [msg.p1CharId, msg.p2CharId];
+    gameState.selectedCharacterId = msg.p2CharId;
+    gameState.selectedTrackId = trackConfig.id;
+
+    hud.setEditorTestMode(false);
+    hud.setSplitScreenMode(false);
+
+    const p1Char = getCharacterById(msg.p1CharId);
+    const p2Char = getCharacterById(msg.p2CharId);
+    await assets.loadCharacterAssets(p1Char);
+    const { vehicle: p2Vehicle, face: p2Face } = await assets.loadCharacterAssets(p2Char);
+
+    lanLobby.hide();
+    characterSelect.hide();
+    trackEditor.hide();
+    resetTrackAndPlayer(trackConfig);
+    input.setPlayerCount(1);
+
+    vehicleBundle = p2Vehicle;
+    hud.setCharacter(p2Char);
+    hud.setFaceBundle(p2Face);
+
+    countdown.elapsed = 0;
+    countdown.lastStep = '3';
+    countdown.goFadeTimer = 0;
+    countdown.mpFinishTimer = null;
+    gameState.screen = 'COUNTDOWN';
+    syncTouchOverlayState();
+    hud.setCountdown('3');
+    sound.playCountdownBeep(false);
+  }
+
+  function disconnectLanAndReturnToLobby(reason = '') {
+    lanSession.disconnect();
+    lanState.role = null;
+    resetLanRemoteInput();
+    if (gameState.screen !== 'SELECT') {
+      openCharacterSelect();
+    }
+    void lanLobby.show();
+    if (reason) {
+      lanLobby.setStatus(reason, 'warn');
+    }
+  }
+
+  function connectLanHost() {
+    lanState.role = 'host';
+    resetLanRemoteInput();
+    lanSession.connect('host', {
+      onMessage: (msg) => {
+        if (msg.type === 'room_created') {
+          void lanLobby.showHostRoom(msg.hostUrl, {
+            p1CharId: gameState.selectedCharacterId,
+            p2CharId: gameState.selectedCharacterIds[1] || 'mumu_roncador',
+            trackId: gameState.selectedTrackId,
+            clientReady: false,
+          });
+        } else if (msg.type === 'peer_joined') {
+          lanLobby.setPeerConnected(true);
+          lanSession.send({ type: 'room_sync', ...lanLobby.getRoomConfig() });
+        } else if (msg.type === 'peer_left') {
+          lanLobby.setPeerConnected(false);
+          resetLanRemoteInput();
+          if (gameState.screen === 'COUNTDOWN' || gameState.screen === 'RACING') {
+            disconnectLanAndReturnToLobby('Jogador 2 desconectou durante a corrida.');
+          }
+        } else if (msg.type === 'client_select') {
+          lanLobby.applyRoomSync({ p2CharId: msg.p2CharId, clientReady: Boolean(msg.ready) });
+          lanSession.send({ type: 'room_sync', ...lanLobby.getRoomConfig() });
+        } else if (msg.type === 'client_input') {
+          lanState.remoteInput.left = Boolean(msg.left);
+          lanState.remoteInput.right = Boolean(msg.right);
+          lanState.remoteInput.accelerate = Boolean(msg.accelerate);
+          lanState.remoteInput.brake = Boolean(msg.brake);
+          lanState.remoteInput.nitro = Boolean(msg.nitro);
+          if (msg.tauntTriggered) {
+            lanState.remoteInput.tauntTriggered = true;
+          }
+        } else if (msg.type === 'error') {
+          lanLobby.showChooseView(msg.message || 'Erro ao criar sala LAN.', 'error');
+          lanState.role = null;
+        }
+      },
+      onClose: (reason) => {
+        if (lanState.role === 'host') {
+          lanState.role = null;
+          lanLobby.showChooseView(reason, 'warn');
+        }
+      },
+    });
+  }
+
+  function connectLanClient(address) {
+    lanState.role = 'client';
+    resetLanRemoteInput();
+    lanSession.connect(
+      'client',
+      {
+        onMessage: (msg) => {
+          if (msg.type === 'peer_joined') {
+            lanLobby.showClientRoom(address);
+          } else if (msg.type === 'room_sync') {
+            lanLobby.applyRoomSync(msg);
+          } else if (msg.type === 'race_start') {
+            void startLanRaceAsClient(msg);
+          } else if (msg.type === 'race_state') {
+            if (Array.isArray(msg.players) && players.length >= 2) {
+              applyLanSnapshotToPlayer(players[0], msg.players[0]);
+              applyLanSnapshotToPlayer(players[1], msg.players[1]);
+            }
+            if (Array.isArray(msg.rivals) && Array.isArray(track.cars)) {
+              const count = Math.min(msg.rivals.length, track.cars.length);
+              for (let i = 0; i < count; i++) {
+                track.cars[i].z = msg.rivals[i][0];
+                track.cars[i].offset = msg.rivals[i][1];
+                track.cars[i].speed = msg.rivals[i][2];
+              }
+            }
+            countdown.mpFinishTimer = msg.mpFinishTimer ?? null;
+            if (msg.countdownStep && msg.countdownStep !== countdown.lastStep) {
+              countdown.lastStep = msg.countdownStep;
+              hud.setCountdown(msg.countdownStep);
+              sound.playCountdownBeep(msg.countdownStep === 'GO');
+              if (msg.countdownStep === 'GO') {
+                countdown.goFadeTimer = COUNTDOWN_GO_FADE_SECONDS;
+              }
+            }
+            if (msg.screen === 'RACING' && gameState.screen === 'COUNTDOWN') {
+              gameState.screen = 'RACING';
+              syncTouchOverlayState();
+            }
+          } else if (msg.type === 'race_finish') {
+            if (Array.isArray(msg.players) && players.length >= 2) {
+              applyLanSnapshotToPlayer(players[0], msg.players[0]);
+              applyLanSnapshotToPlayer(players[1], msg.players[1]);
+            }
+            countdown.mpFinishTimer = null;
+            reactions.clearAll();
+            gameState.screen = 'FINISHED';
+            syncTouchOverlayState();
+            hud.lockModalInteraction(260);
+            hud.hideCountdown();
+            hud.applyMultiplayerSummary(players, msg.standings || []);
+          } else if (msg.type === 'peer_left') {
+            disconnectLanAndReturnToLobby('O Host encerrou a sala LAN.');
+          } else if (msg.type === 'error') {
+            lanState.role = null;
+            lanLobby.showChooseView(msg.message || 'Erro ao conectar na sala LAN.', 'error');
+          }
+        },
+        onClose: (reason) => {
+          if (lanState.role === 'client') {
+            disconnectLanAndReturnToLobby(reason);
+          }
+        },
+      },
+      address,
+    );
+  }
+
+  const lanLobby = new LanLobbyController({
+    onHostRoom: () => {
+      connectLanHost();
+    },
+    onJoinRoom: (address) => {
+      connectLanClient(address);
+    },
+    onLeaveRoom: () => {
+      lanSession.disconnect();
+      lanState.role = null;
+      resetLanRemoteInput();
+    },
+    onHostConfigChange: (cfg) => {
+      if (lanState.role === 'host') {
+        lanSession.send({ type: 'room_sync', ...cfg });
+      }
+    },
+    onClientSelectChange: ({ p2CharId, ready }) => {
+      if (lanState.role === 'client') {
+        lanSession.send({ type: 'client_select', p2CharId, ready });
+      }
+    },
+    onStartLanRace: (cfg) => {
+      void startLanRaceAsHost(cfg);
+    },
+    onClose: () => {
+      if (lanState.role) {
+        lanSession.disconnect();
+        lanState.role = null;
+        resetLanRemoteInput();
+      }
+    },
+  });
+
+  // Deep link (o3r://join?ip=...) ou query string (?join=...) entra automaticamente na sala LAN
+  registerLanDeepLinkListener((address) => {
+    void lanLobby.show({ prefillAddress: address }).then(() => {
+      connectLanClient(address);
+    });
+  });
+
   const characterSelect = new CharacterSelectController({
     onModeChange: (mode, playerCount) => {
       gameState.gameMode = mode;
@@ -574,6 +933,10 @@ async function bootstrap() {
     onOpenEditor: () => {
       openTrackEditor();
     },
+    onOpenLan: () => {
+      sound.playClick();
+      void lanLobby.show();
+    },
   });
   characterSelect.attach();
   characterSelect.show(gameState.selectedCharacterId, gameState.selectedTrackId, gameState.gameMode);
@@ -581,6 +944,15 @@ async function bootstrap() {
 
   // Botão físico/gesto Voltar do Android: pausa durante corrida e navega de volta nos menus
   const handleAndroidBackButton = () => {
+    if (lanLobby.isOpen) {
+      lanLobby.hide();
+      if (lanState.role) {
+        lanSession.disconnect();
+        lanState.role = null;
+        resetLanRemoteInput();
+      }
+      return;
+    }
     if (gameState.screen === 'COUNTDOWN' || gameState.screen === 'RACING') {
       togglePause();
       return;
@@ -653,7 +1025,45 @@ async function bootstrap() {
       }
 
       const globalInput = input.globalState;
-      const playerInputs = input.inputs;
+      const localP1Input = input.getPlayerInput(0);
+      const playerInputs =
+        lanState.role === 'host'
+          ? [localP1Input, { ...lanState.remoteInput }]
+          : input.inputs;
+      if (lanState.role === 'host') {
+        lanState.remoteInput.tauntTriggered = false;
+      }
+
+      // Cliente LAN envia seus controles ao Host (30 Hz ou mudança imediata) e recebe estado autoritativo
+      if (lanState.role === 'client') {
+        if (gameState.screen === 'COUNTDOWN' || gameState.screen === 'RACING') {
+          if (globalInput.pauseTriggered) {
+            togglePause();
+            return;
+          }
+          if (countdown.goFadeTimer > 0) {
+            countdown.goFadeTimer = Math.max(0, countdown.goFadeTimer - dt);
+            if (countdown.goFadeTimer === 0) hud.hideCountdown();
+          }
+          const sendKey = `${localP1Input.left ? 1 : 0}${localP1Input.right ? 1 : 0}${localP1Input.accelerate ? 1 : 0}${localP1Input.brake ? 1 : 0}${localP1Input.nitro ? 1 : 0}${localP1Input.tauntTriggered ? 1 : 0}`;
+          lanState.inputSyncAcc += dt;
+          if (sendKey !== lanState.lastSentInputKey || lanState.inputSyncAcc >= 1 / 30) {
+            lanState.lastSentInputKey = sendKey;
+            lanState.inputSyncAcc = 0;
+            lanSession.send({
+              type: 'client_input',
+              left: localP1Input.left,
+              right: localP1Input.right,
+              accelerate: localP1Input.accelerate,
+              brake: localP1Input.brake,
+              nitro: localP1Input.nitro,
+              tauntTriggered: localP1Input.tauntTriggered,
+            });
+          }
+          reactions.update(dt);
+        }
+        return;
+      }
 
       if (gameState.screen === 'COUNTDOWN') {
         if (globalInput.pauseTriggered) {
@@ -688,6 +1098,13 @@ async function bootstrap() {
           countdown.lastStep = '2';
           hud.setCountdown('2');
           sound.playCountdownBeep(false);
+        }
+        if (lanState.role === 'host') {
+          lanState.stateSyncAcc += dt;
+          if (lanState.stateSyncAcc >= 1 / 30) {
+            lanState.stateSyncAcc = 0;
+            sendLanRaceStateSnapshot();
+          }
         }
         return;
       }
@@ -792,6 +1209,14 @@ async function bootstrap() {
 
       reactions.update(dt);
 
+      if (lanState.role === 'host') {
+        lanState.stateSyncAcc += dt;
+        if (lanState.stateSyncAcc >= 1 / 30) {
+          lanState.stateSyncAcc = 0;
+          sendLanRaceStateSnapshot();
+        }
+      }
+
       // Encerramento em 2P: inicia timer de 10s assim que o 1º jogador cruza a chegada
       const anyFinished = players.some((p) => p.isRaceFinished);
       let allFinished = players.every((p) => p.isRaceFinished);
@@ -824,6 +1249,13 @@ async function bootstrap() {
         if (players.length >= 2) {
           const finalStandings = primaryPlayer._buildStandings(track, players.slice(1));
           hud.applyMultiplayerSummary(players, finalStandings);
+          if (lanState.role === 'host' && lanSession.isOpen()) {
+            lanSession.send({
+              type: 'race_finish',
+              players: players.map(serializePlayerForLan),
+              standings: finalStandings,
+            });
+          }
         } else if (gameState.gameMode === GAME_MODES.CHAMPIONSHIP && championship.state.active) {
           const summary = championship.recordRoundResult(
             track,
@@ -843,10 +1275,27 @@ async function bootstrap() {
       if (gameState.isPaused) return;
       const primaryPlayer = getPrimaryPlayer();
       const inRaceView = gameState.screen !== 'SELECT' && gameState.screen !== 'EDITOR';
-      const renderPlayers = inRaceView ? players : [primaryPlayer];
+      const isLanRace = inRaceView && (lanState.role === 'host' || lanState.role === 'client') && players.length >= 2;
+
+      let renderPlayers = inRaceView ? players : [primaryPlayer];
+      let lanOtherPlayers = null;
+      let activeHudPlayer = primaryPlayer;
+
+      if (isLanRace) {
+        if (lanState.role === 'client') {
+          renderPlayers = [players[1]];
+          lanOtherPlayers = [players[0]];
+          activeHudPlayer = players[1];
+        } else {
+          renderPlayers = [players[0]];
+          lanOtherPlayers = [players[1]];
+          activeHudPlayer = players[0];
+        }
+      }
+
       const showControlsHint =
         gameState.screen === 'COUNTDOWN' ||
-        (gameState.screen === 'RACING' && primaryPlayer.totalRaceTime < 6.0);
+        (gameState.screen === 'RACING' && activeHudPlayer.totalRaceTime < 6.0);
 
       renderSplitScreen(ctx, canvas, renderPlayers, track, {
         roadRenderer: renderer,
@@ -856,13 +1305,14 @@ async function bootstrap() {
         characterVehicles: assets.vehicles,
         characterFaces: assets.faces,
         reactionManager: reactions,
-        showSplitHud: inRaceView && renderPlayers.length >= 2,
+        otherPlayers: lanOtherPlayers,
+        showSplitHud: inRaceView && !isLanRace && renderPlayers.length >= 2,
         showControlsHint,
         finishGraceTimer: countdown.mpFinishTimer,
       });
 
-      if (inRaceView && renderPlayers.length === 1) {
-        hud.update(primaryPlayer, fps, track);
+      if (inRaceView && (isLanRace || renderPlayers.length === 1)) {
+        hud.update(activeHudPlayer, fps, track);
       } else if (inRaceView && renderPlayers.length >= 2) {
         hud._setText('fps', `${fps} FPS`);
       }
@@ -889,6 +1339,7 @@ async function bootstrap() {
         }
       }
       delete window.testReaction;
+      lanSession.disconnect();
       loop.stop();
       touch.detach();
       input.detach();

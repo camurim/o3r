@@ -439,7 +439,12 @@ export function renderSplitScreen(ctx, canvas, players, track, options = {}) {
 
   for (let i = 0; i < playerCount; i++) {
     const activePlayer = players[i];
-    const otherPlayers = playerCount > 1 ? players.filter((_, idx) => idx !== i) : [];
+    const otherPlayers =
+      playerCount > 1
+        ? players.filter((_, idx) => idx !== i)
+        : Array.isArray(options.otherPlayers)
+          ? options.otherPlayers
+          : [];
     renderViewport(ctx, viewports[i], activePlayer, otherPlayers, track.cars || [], track, options);
 
     if (playerCount === 2 && options.showSplitHud) {

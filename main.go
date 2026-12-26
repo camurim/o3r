@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,9 +16,12 @@ import (
 	"os/signal"
 	"runtime"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 //go:embed all:dist
@@ -100,12 +104,140 @@ func (s *clientSession) WaitUntilClosed(ctx context.Context, connectTimeout, idl
 	}
 }
 
+var wsUpgrader = websocket.Upgrader{
+	ReadBufferSize:  4096,
+	WriteBufferSize: 16384,
+	CheckOrigin: func(r *http.Request) bool {
+		return true
+	},
+}
+
+type lanPeer struct {
+	conn *websocket.Conn
+	mu   sync.Mutex
+}
+
+func (p *lanPeer) writeText(payload []byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.conn.WriteMessage(websocket.TextMessage, payload)
+}
+
+func (p *lanPeer) writeJSON(v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return p.writeText(data)
+}
+
+type lanRoom struct {
+	mu     sync.Mutex
+	host   *lanPeer
+	client *lanPeer
+}
+
+func (r *lanRoom) registerHost(p *lanPeer) (*lanPeer, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	oldHost := r.host
+	r.host = p
+	return oldHost, r.client != nil
+}
+
+func (r *lanRoom) registerClient(p *lanPeer) (hasHost bool, alreadyFull bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.host == nil {
+		return false, false
+	}
+	if r.client != nil {
+		return true, true
+	}
+	r.client = p
+	return true, false
+}
+
+func (r *lanRoom) getHost() *lanPeer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.host
+}
+
+func (r *lanRoom) getClient() *lanPeer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.client
+}
+
+func (r *lanRoom) remove(role string, p *lanPeer) *lanPeer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if role == "host" && r.host == p {
+		r.host = nil
+		other := r.client
+		r.client = nil
+		return other
+	}
+	if role == "client" && r.client == p {
+		r.client = nil
+		return r.host
+	}
+	return nil
+}
+
+type serverInfo struct {
+	IP    string `json:"ip"`
+	Port  int    `json:"port"`
+	URL   string `json:"url"`
+	WsURL string `json:"wsUrl"`
+}
+
+func detectLocalIP() string {
+	// Descobre a interface de saída padrão sem transmitir pacotes reais
+	if conn, err := net.Dial("udp", "8.8.8.8:80"); err == nil {
+		defer conn.Close()
+		if addr, ok := conn.LocalAddr().(*net.UDPAddr); ok && addr.IP != nil {
+			if ip4 := addr.IP.To4(); ip4 != nil && !ip4.IsLoopback() {
+				return ip4.String()
+			}
+		}
+	}
+
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, err := iface.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, a := range addrs {
+				var ip net.IP
+				switch v := a.(type) {
+				case *net.IPNet:
+					ip = v.IP
+				case *net.IPAddr:
+					ip = v.IP
+				}
+				if ip4 := ip.To4(); ip4 != nil && !ip4.IsLoopback() {
+					return ip4.String()
+				}
+			}
+		}
+	}
+
+	return "127.0.0.1"
+}
+
 func listenWithFallback(startPort, maxAttempts int) (net.Listener, int, error) {
 	if startPort < 0 || startPort > 65535 {
 		return nil, 0, fmt.Errorf("porta inválida: %d (use 0 ou 1-65535)", startPort)
 	}
 	if startPort == 0 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		ln, err := net.Listen("tcp", ":0")
 		if err != nil {
 			return nil, 0, err
 		}
@@ -121,28 +253,141 @@ func listenWithFallback(startPort, maxAttempts int) (net.Listener, int, error) {
 		if candidate > 65535 {
 			break
 		}
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", candidate))
+		ln, err := net.Listen("tcp", fmt.Sprintf(":%d", candidate))
 		if err == nil {
 			return ln, candidate, nil
 		}
 		lastErr = err
 	}
 
-	// Último fallback: deixa o SO escolher qualquer porta livre em loopback
-	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+	// Último fallback: deixa o SO escolher qualquer porta livre
+	if ln, err := net.Listen("tcp", ":0"); err == nil {
 		return ln, ln.Addr().(*net.TCPAddr).Port, nil
 	}
 
 	return nil, 0, fmt.Errorf("nenhuma porta disponível a partir de %d (%d tentativas): %w", startPort, maxAttempts, lastErr)
 }
 
+func attachLanEndpoints(mux *http.ServeMux, info serverInfo, room *lanRoom) {
+	if room == nil {
+		room = &lanRoom{}
+	}
+
+	// Endpoint com informações de rede local para exibir QR Code e IP na tela do Host
+	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		_ = json.NewEncoder(w).Encode(info)
+	})
+
+	// Endpoint WebSocket para salas LAN em tempo real (Host <-> Client)
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		role := r.URL.Query().Get("role")
+		if role != "host" && role != "client" {
+			http.Error(w, "role inválido (use host ou client)", http.StatusBadRequest)
+			return
+		}
+
+		conn, err := wsUpgrader.Upgrade(w, r, nil)
+		if err != nil {
+			log.Printf("[ws] erro no upgrade (%s): %v", role, err)
+			return
+		}
+
+		p := &lanPeer{conn: conn}
+		defer conn.Close()
+
+		if role == "host" {
+			oldHost, hasClient := room.registerHost(p)
+			if oldHost != nil {
+				_ = oldHost.writeJSON(map[string]any{
+					"type":    "error",
+					"message": "Nova sala criada em outra aba.",
+				})
+				_ = oldHost.conn.Close()
+			}
+
+			_ = p.writeJSON(map[string]any{
+				"type":    "room_created",
+				"hostUrl": info.URL,
+			})
+
+			if hasClient {
+				if client := room.getClient(); client != nil {
+					_ = p.writeJSON(map[string]any{"type": "peer_joined"})
+					_ = client.writeJSON(map[string]any{"type": "peer_joined"})
+				}
+			}
+		} else {
+			hasHost, alreadyFull := room.registerClient(p)
+			if !hasHost {
+				_ = p.writeJSON(map[string]any{
+					"type":    "error",
+					"message": "Nenhuma sala LAN aberta neste servidor. Crie a sala no Host primeiro.",
+				})
+				return
+			}
+			if alreadyFull {
+				_ = p.writeJSON(map[string]any{
+					"type":    "error",
+					"message": "A sala LAN já está cheia (2 jogadores conectados).",
+				})
+				return
+			}
+
+			if host := room.getHost(); host != nil {
+				_ = host.writeJSON(map[string]any{"type": "peer_joined"})
+				_ = p.writeJSON(map[string]any{"type": "peer_joined"})
+			}
+		}
+
+		for {
+			msgType, payload, err := conn.ReadMessage()
+			if err != nil {
+				break
+			}
+			if msgType != websocket.TextMessage {
+				continue
+			}
+
+			var target *lanPeer
+			if role == "host" {
+				target = room.getClient()
+			} else {
+				target = room.getHost()
+			}
+
+			if target != nil {
+				if err := target.writeText(payload); err != nil {
+					log.Printf("[ws] erro ao encaminhar mensagem (%s): %v", role, err)
+				}
+			}
+		}
+
+		if other := room.remove(role, p); other != nil {
+			_ = other.writeJSON(map[string]any{"type": "peer_left"})
+		}
+	})
+}
+
 func newAppHandler(distFS fs.FS, session ...*clientSession) http.Handler {
+	return newAppHandlerWithInfo(distFS, serverInfo{
+		IP:    "127.0.0.1",
+		Port:  8090,
+		URL:   "http://127.0.0.1:8090",
+		WsURL: "ws://127.0.0.1:8090/ws",
+	}, session...)
+}
+
+func newAppHandlerWithInfo(distFS fs.FS, info serverInfo, session ...*clientSession) http.Handler {
 	var activeSession *clientSession
 	if len(session) > 0 {
 		activeSession = session[0]
 	}
 
 	mux := http.NewServeMux()
+	attachLanEndpoints(mux, info, &lanRoom{})
 	mux.HandleFunc("/__o3r_ping", func(w http.ResponseWriter, r *http.Request) {
 		if activeSession != nil {
 			activeSession.MarkActivity()
@@ -310,17 +555,28 @@ func main() {
 		log.Printf("Porta %d indisponível; usando porta alternativa %d.", requestedPort, port)
 	}
 
+	localIP := detectLocalIP()
 	localURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	lanURL := fmt.Sprintf("http://%s:%d", localIP, port)
+	wsURL := fmt.Sprintf("ws://%s:%d/ws", localIP, port)
+	info := serverInfo{
+		IP:    localIP,
+		Port:  port,
+		URL:   lanURL,
+		WsURL: wsURL,
+	}
+
 	session := newClientSession()
-	srv := &http.Server{Handler: newAppHandler(distFS, session)}
+	srv := &http.Server{Handler: newAppHandlerWithInfo(distFS, info, session)}
 
 	appCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 
 	fmt.Println("==========================================")
-	fmt.Println("  O3R — OutOfOffice Racers (Desktop)")
+	fmt.Println("  O3R — OutOfOffice Racers (Desktop/LAN)")
 	fmt.Println("==========================================")
 	fmt.Printf("  Local: %s\n", localURL)
+	fmt.Printf("  LAN:   %s\n", lanURL)
 	fmt.Println("==========================================")
 
 	if *serverOnlyFlag {

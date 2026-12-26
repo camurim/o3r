@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestListenWithFallback(t *testing.T) {
@@ -74,8 +78,7 @@ func TestWaitForServerReadyTimeout(t *testing.T) {
 	}
 	_ = ln.Close()
 
-	unusedURL := "http://127.0.0.1:" + strings.TrimPrefix(ln.Addr().String(), "127.0.0.1:")
-	_ = port
+	unusedURL := fmt.Sprintf("http://127.0.0.1:%d", port)
 
 	err = waitForServerReady(
 		context.Background(),
@@ -132,5 +135,72 @@ func TestClientSessionHeartbeatAndBye(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("WaitUntilClosed não encerrou após /__o3r_bye")
+	}
+}
+
+func TestLanApiAndWebSocketRelay(t *testing.T) {
+	distFS, err := fs.Sub(embeddedDist, "dist")
+	if err != nil {
+		t.Fatalf("erro ao acessar dist embutido: %v", err)
+	}
+
+	info := serverInfo{
+		IP:    "192.168.1.50",
+		Port:  8090,
+		URL:   "http://192.168.1.50:8090",
+		WsURL: "ws://192.168.1.50:8090/ws",
+	}
+	ts := httptest.NewServer(newAppHandlerWithInfo(distFS, info))
+	defer ts.Close()
+
+	// 1. Verifica /api/info
+	resp, err := http.Get(ts.URL + "/api/info")
+	if err != nil {
+		t.Fatalf("GET /api/info falhou: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("esperava 200 em /api/info, obteve %d", resp.StatusCode)
+	}
+	var got serverInfo
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatalf("JSON inválido em /api/info: %v", err)
+	}
+	if got.URL != info.URL || got.IP != info.IP {
+		t.Fatalf("serverInfo inesperado: %+v", got)
+	}
+
+	// 2. Verifica WebSocket Host + Client e repasse de mensagens
+	wsBase := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	hostConn, _, err := websocket.DefaultDialer.Dial(wsBase+"?role=host", nil)
+	if err != nil {
+		t.Fatalf("dial host falhou: %v", err)
+	}
+	defer hostConn.Close()
+
+	var msg map[string]any
+	if err := hostConn.ReadJSON(&msg); err != nil || msg["type"] != "room_created" {
+		t.Fatalf("esperava room_created para host, obteve %v (err=%v)", msg, err)
+	}
+
+	clientConn, _, err := websocket.DefaultDialer.Dial(wsBase+"?role=client", nil)
+	if err != nil {
+		t.Fatalf("dial client falhou: %v", err)
+	}
+	defer clientConn.Close()
+
+	if err := hostConn.ReadJSON(&msg); err != nil || msg["type"] != "peer_joined" {
+		t.Fatalf("esperava peer_joined no host, obteve %v (err=%v)", msg, err)
+	}
+	if err := clientConn.ReadJSON(&msg); err != nil || msg["type"] != "peer_joined" {
+		t.Fatalf("esperava peer_joined no client, obteve %v (err=%v)", msg, err)
+	}
+
+	// Client envia input -> Host recebe
+	if err := clientConn.WriteJSON(map[string]any{"type": "client_input", "accelerate": true}); err != nil {
+		t.Fatalf("client write falhou: %v", err)
+	}
+	if err := hostConn.ReadJSON(&msg); err != nil || msg["type"] != "client_input" || msg["accelerate"] != true {
+		t.Fatalf("host não recebeu client_input esperado: %v (err=%v)", msg, err)
 	}
 }
